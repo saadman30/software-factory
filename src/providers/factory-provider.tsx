@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -15,8 +16,10 @@ import {
   getIntakeItems,
   getNotifications,
   getPackRollouts,
+  getPluginCatalog,
   getReleases,
 } from "@/lib/data";
+import { factoryNowIso } from "@/lib/clock";
 import type {
   AuditEvent,
   CostPolicy,
@@ -27,6 +30,7 @@ import type {
   IntakeItem,
   NotificationItem,
   PackRollout,
+  PluginCatalogItem,
   ReleaseItem,
   ReviewComment,
 } from "@/lib/ops-types";
@@ -49,8 +53,11 @@ type FactoryContextValue = {
   factoryStopped: boolean;
   setFactoryStopped: (stopped: boolean) => void;
   intake: IntakeItem[];
+  dismissedIntake: IntakeItem[];
   acceptIntake: (id: string) => IntakeItem | undefined;
   dismissIntake: (id: string) => void;
+  restoreIntake: (id: string) => void;
+  linkIntake: (id: string, runId: string) => void;
   evals: EvalCase[];
   runEvals: () => void;
   insights: FeedbackInsight[];
@@ -64,12 +71,27 @@ type FactoryContextValue = {
   costPolicy: CostPolicy;
   ruleDrafts: { incidentId: string; name: string }[];
   draftRuleFromIncident: (incidentId: string, name: string) => void;
+  plugins: PluginCatalogItem[];
+  selectedPluginId: string;
+  setSelectedPluginId: (id: string) => void;
+  watchedIds: string[];
+  toggleWatch: (requestId: string) => void;
 };
 
 const FactoryContext = createContext<FactoryContextValue | null>(null);
 
+function readWatched(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    return JSON.parse(sessionStorage.getItem("factory-watched") ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+
 export function FactoryProvider({ children }: { children: ReactNode }) {
   const users = getFactoryUsers();
+  const plugins = getPluginCatalog();
   const [currentUserId, setCurrentUserIdState] = useState(() => {
     if (typeof window === "undefined") return "user-riley";
     return sessionStorage.getItem("factory-user") ?? "user-riley";
@@ -79,17 +101,27 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
     sessionStorage.setItem("factory-user", id);
   }, []);
   const currentUser = users.find((user) => user.id === currentUserId) ?? users[2]!;
-  const [notifications, setNotifications] = useState(getNotifications);
+  const [allNotifications, setAllNotifications] = useState(getNotifications);
   const [audit, setAudit] = useState(getAuditEvents);
   const [comments, setComments] = useState<ReviewComment[]>([]);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
   const [factoryStopped, setFactoryStoppedState] = useState(false);
   const [intake, setIntake] = useState(getIntakeItems);
+  const [dismissedIntake, setDismissedIntake] = useState<IntakeItem[]>([]);
+  const intakeRef = useRef(intake);
+  const dismissedIntakeRef = useRef(dismissedIntake);
+  intakeRef.current = intake;
+  dismissedIntakeRef.current = dismissedIntake;
   const [evals, setEvals] = useState(getEvalCases);
   const [insights, setInsights] = useState(getFeedbackInsights);
   const [releases, setReleases] = useState(getReleases);
   const [rollouts, setRollouts] = useState(getPackRollouts);
   const [ruleDrafts, setRuleDrafts] = useState<{ incidentId: string; name: string }[]>([]);
+  const [selectedPluginId, setSelectedPluginIdState] = useState(() => {
+    if (typeof window === "undefined") return "formflow";
+    return sessionStorage.getItem("factory-plugin") ?? "formflow";
+  });
+  const [watchedIds, setWatchedIds] = useState<string[]>(readWatched);
   const costPolicy = getCostPolicy();
 
   const can = useCallback(
@@ -97,12 +129,20 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
     [currentUser]
   );
 
+  const notifications = useMemo(
+    () =>
+      allNotifications.filter(
+        (item) => !item.audience || item.audience.includes(currentUser.id)
+      ),
+    [allNotifications, currentUser.id]
+  );
+
   const recordAudit = useCallback(
     (action: string, target: string, detail: string) => {
       setAudit((prev) => [
         {
           id: `aud-${Date.now()}`,
-          at: new Date().toISOString(),
+          at: factoryNowIso(),
           actor: currentUser.name,
           action,
           target,
@@ -114,6 +154,21 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
     [currentUser.name]
   );
 
+  const setSelectedPluginId = useCallback((id: string) => {
+    setSelectedPluginIdState(id);
+    sessionStorage.setItem("factory-plugin", id);
+  }, []);
+
+  const toggleWatch = useCallback((requestId: string) => {
+    setWatchedIds((prev) => {
+      const next = prev.includes(requestId)
+        ? prev.filter((id) => id !== requestId)
+        : [...prev, requestId];
+      sessionStorage.setItem("factory-watched", JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
   const value = useMemo<FactoryContextValue>(
     () => ({
       users,
@@ -123,11 +178,17 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
       notifications,
       unreadCount: notifications.filter((item) => item.unread).length,
       markNotificationRead: (id) =>
-        setNotifications((prev) =>
+        setAllNotifications((prev) =>
           prev.map((item) => (item.id === id ? { ...item, unread: false } : item))
         ),
       markAllNotificationsRead: () =>
-        setNotifications((prev) => prev.map((item) => ({ ...item, unread: false }))),
+        setAllNotifications((prev) =>
+          prev.map((item) =>
+            !item.audience || item.audience.includes(currentUser.id)
+              ? { ...item, unread: false }
+              : item
+          )
+        ),
       audit,
       recordAudit,
       comments,
@@ -137,7 +198,7 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
             ...comment,
             id: `cmt-${Date.now()}`,
             author: currentUser.name,
-            createdAt: new Date().toISOString(),
+            createdAt: factoryNowIso(),
           },
           ...prev,
         ]),
@@ -156,13 +217,32 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
         );
       },
       intake,
+      dismissedIntake,
       acceptIntake: (id) => {
         const item = intake.find((entry) => entry.id === id);
         setIntake((prev) => prev.filter((entry) => entry.id !== id));
         if (item) recordAudit("Accepted intake", item.id, item.title);
         return item;
       },
-      dismissIntake: (id) => setIntake((prev) => prev.filter((entry) => entry.id !== id)),
+      dismissIntake: (id) => {
+        const item = intakeRef.current.find((entry) => entry.id === id);
+        if (!item) return;
+        setIntake((prev) => prev.filter((entry) => entry.id !== id));
+        setDismissedIntake((prev) => [item, ...prev]);
+        recordAudit("Dismissed intake", item.id, item.title);
+      },
+      restoreIntake: (id) => {
+        const item = dismissedIntakeRef.current.find((entry) => entry.id === id);
+        if (!item) return;
+        setDismissedIntake((prev) => prev.filter((entry) => entry.id !== id));
+        setIntake((prev) => (prev.some((entry) => entry.id === id) ? prev : [item, ...prev]));
+        recordAudit("Restored intake", item.id, item.title);
+      },
+      linkIntake: (id, runId) => {
+        const item = intake.find((entry) => entry.id === id);
+        setIntake((prev) => prev.filter((entry) => entry.id !== id));
+        if (item) recordAudit("Linked intake", item.id, `Linked to ${runId}`);
+      },
       evals,
       runEvals: () => {
         setEvals((prev) =>
@@ -185,7 +265,7 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
           prev.map((item) =>
             item.id === id
               ? step === "staging"
-                ? { ...item, staging: "live" }
+                ? { ...item, staging: "live", health: item.health === "rolled_back" ? "watch" : item.health }
                 : { ...item, wpOrg: "published" }
               : item
           )
@@ -219,6 +299,11 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
         setRuleDrafts((prev) => [...prev, { incidentId, name }]);
         recordAudit("Drafted a safety rule", incidentId, name);
       },
+      plugins,
+      selectedPluginId,
+      setSelectedPluginId,
+      watchedIds,
+      toggleWatch,
     }),
     [
       users,
@@ -231,12 +316,18 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
       decisions,
       factoryStopped,
       intake,
+      dismissedIntake,
       evals,
       insights,
       releases,
       rollouts,
       costPolicy,
       ruleDrafts,
+      plugins,
+      selectedPluginId,
+      setSelectedPluginId,
+      watchedIds,
+      toggleWatch,
     ]
   );
 

@@ -74,7 +74,7 @@ export function SpecDetail({
         title="Requirements not found"
         description="These requirements are not in the current session. Go back to requests and open one from there."
         action={
-          <Button variant="outline" nativeButton={false} render={<Link href="/runs" />}>
+          <Button variant="outline" nativeButton={false} render={<Link href="/requests" />}>
             Back to requests
           </Button>
         }
@@ -146,7 +146,7 @@ export function SpecDetail({
                 size="sm"
                 className="-ml-2 gap-1.5 text-muted-foreground"
                 nativeButton={false}
-                render={<Link href="/runs" />}
+                render={<Link href="/requests" />}
               >
                 <ArrowLeft className="size-3.5" aria-hidden="true" />
                 All requests
@@ -442,7 +442,7 @@ export function SpecDetail({
                       {spec.runIds.map((linkedId, index) => (
                         <Link
                           key={linkedId}
-                          href={`/runs/${linkedId}`}
+                          href={`/requests/${linkedId}`}
                           className="rounded-md border border-border bg-muted/40 px-2 py-1 text-xs hover:bg-muted"
                         >
                           Run {index + 1}

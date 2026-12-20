@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   Check,
   CircleDollarSign,
-  Eye,
   Pause,
   Play,
   Shield,
@@ -15,7 +14,6 @@ import { Button } from "@/components/atoms/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/atoms/ui/card";
 import { Textarea } from "@/components/atoms/ui/textarea";
 import { Badge } from "@/components/atoms/ui/badge";
-import { IconTile } from "@/components/atoms/icon-tile";
 import { PersonAvatar } from "@/components/atoms/person-avatar";
 import { useFactory } from "@/providers/factory-provider";
 import { buildRunOps, slaLabel } from "@/lib/ops";
@@ -23,6 +21,8 @@ import { formatUsd } from "@/lib/format";
 import type { Run } from "@/lib/types";
 import { useRuns } from "@/providers/runs-provider";
 import { cn } from "@/lib/utils";
+import { formatCount } from "@/lib/format";
+import { ConfirmDialog } from "@/components/molecules/confirm-dialog";
 
 export function RunOpsBanner({ run, siblings }: { run: Run; siblings: Run[] }) {
   const { runs } = useRuns();
@@ -31,7 +31,7 @@ export function RunOpsBanner({ run, siblings }: { run: Run; siblings: Run[] }) {
   const sla = slaLabel(run, ops.slaHours);
 
   return (
-    <div className="grid gap-3 md:grid-cols-4">
+    <div className="grid gap-3">
       <Fact label="Risk" value={ops.risk[0]!.toUpperCase() + ops.risk.slice(1)} hint={`Needs ${ops.requiredReviewer}`} tone={ops.risk === "high" ? "red" : ops.risk === "medium" ? "amber" : "emerald"} />
       <Fact label="Owner" value={ops.owner} hint={ops.watchers.join(", ")} />
       <Fact label="Response window" value={sla} hint={`${ops.slaHours}h from ${ops.source}`} tone={sla.includes("late") ? "red" : sla.startsWith("Due") ? "amber" : "sky"} />
@@ -42,18 +42,23 @@ export function RunOpsBanner({ run, siblings }: { run: Run; siblings: Run[] }) {
         tone={run.costUsd > ops.spendCapUsd ? "red" : "sky"}
       />
       {ops.duplicateOf ? (
-        <div className="md:col-span-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
           <p className="font-medium">Possible duplicate</p>
           <p className="mt-1 text-muted-foreground">{ops.duplicateOf.reason}</p>
+          {ops.duplicateOf.runId !== run.id ? (
+            <Link href={`/requests/${ops.duplicateOf.runId}`} className="mt-2 inline-block text-primary hover:underline">
+              Open existing request
+            </Link>
+          ) : null}
         </div>
       ) : null}
       {factoryStopped ? (
-        <div className="md:col-span-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm">
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm">
           The factory is stopped. Start it again from Governance before approving a plan or merging.
         </div>
       ) : null}
       {!can("approve_plan") && run.status === "awaiting_plan" ? (
-        <div className="md:col-span-4 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+        <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
           You can read this plan. An engineering lead or developer needs to approve it.
         </div>
       ) : null}
@@ -61,30 +66,23 @@ export function RunOpsBanner({ run, siblings }: { run: Run; siblings: Run[] }) {
   );
 }
 
-export function PlanGate({ run }: { run: Run }) {
+export function PlanGate({ run, planVisible = true }: { run: Run; planVisible?: boolean }) {
   const { can, factoryStopped, recordAudit } = useFactory();
   const { approvePlan, sendPlanBack } = useRuns();
   const plan = run.stages.find((stage) => stage.key === "plan")?.plan;
   if (run.status !== "awaiting_plan" || !plan) return null;
+  const canApprove = can("approve_plan") && !factoryStopped && planVisible;
 
   return (
-    <Card className="border-amber-500/30 bg-amber-500/8">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <IconTile tone="amber" className="size-8">
-            <Eye className="size-4" aria-hidden="true" />
-          </IconTile>
-          Approve this plan before any code is written
-        </CardTitle>
-        <p className="text-sm text-muted-foreground">
-          The factory will change {plan.filesToTouch.length} file
-          {plan.filesToTouch.length === 1 ? "" : "s"} and add {plan.testsToAdd.length} test
-          {plan.testsToAdd.length === 1 ? "" : "s"}.
-        </p>
-      </CardHeader>
-      <CardContent className="flex flex-wrap gap-2">
+    <div className="sticky bottom-3 z-20 rounded-xl border border-amber-500/30 bg-background/95 p-4 shadow-soft backdrop-blur">
+      <p className="font-medium">Approve this plan before any code is written</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        The factory will change {formatCount(plan.filesToTouch.length, "file")} and add{" "}
+        {formatCount(plan.testsToAdd.length, "test")}.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
         <Button
-          disabled={!can("approve_plan") || factoryStopped}
+          disabled={!canApprove}
           onClick={() => {
             approvePlan(run.id);
             recordAudit("Approved plan", run.id, plan.summary);
@@ -105,17 +103,33 @@ export function PlanGate({ run }: { run: Run }) {
         >
           Ask for a new plan
         </Button>
-      </CardContent>
-    </Card>
+      </div>
+      {!can("approve_plan") ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          An engineering lead or developer needs to approve this plan.
+        </p>
+      ) : !planVisible ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Open the plan before approving.
+        </p>
+      ) : null}
+    </div>
   );
 }
 
 export function RunControls({ run }: { run: Run }) {
   const { can, recordAudit } = useFactory();
   const { pauseRun, resumeRun, cancelRun } = useRuns();
+  const [confirm, setConfirm] = useState(false);
   const running = ["clarifying", "planning", "generating", "verifying"].includes(run.status);
-  if (!can("operate_queue")) return null;
   if (["merged", "cancelled", "draft", "ready"].includes(run.status)) return null;
+  if (!can("operate_queue")) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        Pause and cancel need an engineering role.
+      </p>
+    );
+  }
 
   return (
     <div className="flex flex-wrap gap-2">
@@ -144,17 +158,23 @@ export function RunControls({ run }: { run: Run }) {
           Pause
         </Button>
       ) : null}
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => {
-          cancelRun(run.id);
-          recordAudit("Cancelled request", run.id, "The request will not continue.");
-        }}
-      >
+      <Button variant="outline" size="sm" onClick={() => setConfirm(true)}>
         <X className="size-3.5" aria-hidden="true" />
         Cancel
       </Button>
+      <ConfirmDialog
+        open={confirm}
+        title="Cancel this request?"
+        description="The factory will stop this request. You can still open it afterward."
+        confirmLabel="Cancel request"
+        tone="destructive"
+        onOpenChange={setConfirm}
+        onConfirm={() => {
+          cancelRun(run.id);
+          recordAudit("Cancelled request", run.id, "The request will not continue.");
+          toast.message("Request cancelled");
+        }}
+      />
     </div>
   );
 }
@@ -235,7 +255,7 @@ export function PreviewAndContext({ run, siblings }: { run: Run; siblings: Run[]
             </p>
           ))}
           {ops.priorRuns.map((prior) => (
-            <Link key={prior.runId} href={`/runs/${prior.runId}`} className="block text-primary hover:underline">
+            <Link key={prior.runId} href={`/requests/${prior.runId}`} className="block text-primary hover:underline">
               {prior.title} · {prior.lesson}
             </Link>
           ))}

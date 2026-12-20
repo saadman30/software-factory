@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { shiftDates } from "@/lib/clock";
 import { getPlugin, getRuns, getSpecs } from "@/lib/data";
 import { latestRun, requestIdFor, runsForRequest } from "@/lib/requests";
 import { isSpecReady, lintSpec, specFromIntake } from "@/lib/spec";
@@ -16,7 +17,7 @@ import {
   findRequestSpec,
   specFieldsFromArticle,
 } from "@/lib/knowledge";
-import { buildTrace, buildTraces, findTrace } from "@/lib/trace";
+import { buildTrace, buildTraces, findTrace, hasFactoryRun } from "@/lib/trace";
 import type {
   KnowledgeArticle,
   KnowledgeCatalog,
@@ -246,8 +247,8 @@ function specFieldsFromSpec(spec: Spec, article?: KnowledgeArticle): SpecFields 
 }
 
 export function RunsProvider({ children }: { children: ReactNode }) {
-  const [runs, setRuns] = useState<Run[]>(() => getRuns());
-  const [specs, setSpecs] = useState<Spec[]>(() => getSpecs());
+  const [runs, setRuns] = useState<Run[]>(() => shiftDates(getRuns()));
+  const [specs, setSpecs] = useState<Spec[]>(() => shiftDates(getSpecs()));
 
   const getRunById = useCallback(
     (id: string) => runs.find((r) => r.id === id),
@@ -291,7 +292,11 @@ export function RunsProvider({ children }: { children: ReactNode }) {
     [runs]
   );
 
-  const getTraces = useCallback(() => buildTraces(runs), [runs]);
+  const getTraces = useCallback(
+    () =>
+      buildTraces(runs.filter(hasFactoryRun)),
+    [runs]
+  );
 
   const getTrace = useCallback(
     (id: string) => findTrace(buildTraces(runs), id),
@@ -301,7 +306,7 @@ export function RunsProvider({ children }: { children: ReactNode }) {
   const getTraceForRun = useCallback(
     (runId: string) => {
       const run = runs.find((item) => item.id === runId);
-      if (!run) return undefined;
+      if (!run || !hasFactoryRun(run)) return undefined;
       return buildTrace(run, {
         siblingRuns: runsForRequest(runs, requestIdFor(run)),
       });

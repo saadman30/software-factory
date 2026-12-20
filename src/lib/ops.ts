@@ -1,3 +1,4 @@
+import { factoryNowMs } from "./clock";
 import { COST_POLICY } from "./ops-data";
 import type { ExtraCheck, RiskLevel, RunOps } from "./ops-types";
 import type { Run } from "./types";
@@ -106,12 +107,14 @@ export function buildRunOps(run: Run, siblings: Run[] = [], catalog: Run[] = sib
   };
 }
 
-const CATALOG_NOW = Date.parse("2026-03-16T18:00:00Z");
+export function slaRemainingHours(run: Run, slaHours: number, nowMs = factoryNowMs()): number {
+  const ageHours = Math.max(0, (nowMs - new Date(run.createdAt).getTime()) / 36e5);
+  return slaHours - ageHours;
+}
 
-export function slaLabel(run: Run, slaHours: number): string {
-  const ageHours = Math.max(0, (CATALOG_NOW - new Date(run.createdAt).getTime()) / 36e5);
+export function slaLabel(run: Run, slaHours: number, nowMs = factoryNowMs()): string {
   if (["merged", "cancelled"].includes(run.status)) return "Closed";
-  const remaining = slaHours - ageHours;
+  const remaining = slaRemainingHours(run, slaHours, nowMs);
   if (remaining < 0) return `${formatHours(-remaining)} late`;
   if (remaining <= Math.max(2, slaHours * 0.25)) return `Due in ${formatHours(remaining)}`;
   return `${formatHours(remaining)} left`;

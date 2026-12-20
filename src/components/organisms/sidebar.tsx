@@ -1,14 +1,16 @@
 import { useLocation } from "react-router";
 import { Link } from "@/components/atoms/link";
-import { Plus } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { Button } from "@/components/atoms/ui/button";
 import { BrandMark } from "@/components/atoms/brand-mark";
 import { cn } from "@/lib/utils";
-import { getPlugin } from "@/lib/data";
-import { primaryNav, secondaryNav, isNavActive, type NavItem } from "@/lib/nav";
+import { canSeeNavItem, isNavActive, primaryNav, secondaryNav, type NavItem } from "@/lib/nav";
 import { ThemeToggle } from "@/components/molecules/theme-toggle";
 import { IdentitySwitcher } from "@/components/molecules/identity-switcher";
 import { NotificationBell } from "@/components/molecules/notification-bell";
+import { PluginSwitcher } from "@/components/molecules/plugin-switcher";
+import { useFactory } from "@/providers/factory-provider";
+import { paths } from "@/lib/paths";
 
 function NavLink({
   item,
@@ -46,8 +48,16 @@ function NavLink({
   );
 }
 
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const plugin = getPlugin();
+export function Sidebar({
+  onNavigate,
+  onSearch,
+}: {
+  onNavigate?: () => void;
+  onSearch?: () => void;
+}) {
+  const { can, plugins, selectedPluginId } = useFactory();
+  const plugin = plugins.find((item) => item.id === selectedPluginId) ?? plugins[0];
+  const setupItems = secondaryNav.filter((item) => canSeeNavItem(item.href, can));
 
   return (
     <div className="flex h-full flex-col text-sidebar-foreground">
@@ -58,7 +68,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             Plugin Factory
           </div>
           <div className="truncate text-xs text-sidebar-foreground/55">
-            {plugin.name} operations
+            {plugin?.name ?? "FormFlow"} operations
           </div>
         </div>
         <div className="hidden lg:block">
@@ -66,15 +76,28 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
-      <div className="px-3 pb-3">
+      <div className="space-y-2 px-3 pb-3">
+        <PluginSwitcher />
         <Button
           size="lg"
           className="h-10 w-full justify-start gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
           nativeButton={false}
-          render={<Link href="/new" onClick={onNavigate} />}
+          render={<Link href={paths.newRequest} onClick={onNavigate} />}
         >
           <Plus className="size-4" aria-hidden="true" />
           New request
+        </Button>
+        <Button
+          variant="outline"
+          className="h-9 w-full justify-start gap-2 border-sidebar-border bg-sidebar-accent/30"
+          onClick={() => {
+            onSearch?.();
+            onNavigate?.();
+          }}
+        >
+          <Search className="size-4" aria-hidden="true" />
+          Search
+          <span className="ml-auto text-[11px] text-sidebar-foreground/50">⌘K</span>
         </Button>
       </div>
 
@@ -87,21 +110,23 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             <NavLink key={item.href} item={item} onNavigate={onNavigate} />
           ))}
         </div>
-        <div className="space-y-0.5">
-          <p className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-sidebar-foreground/45 uppercase">
-            Factory setup
-          </p>
-          {secondaryNav.map((item) => (
-            <NavLink key={item.href} item={item} onNavigate={onNavigate} />
-          ))}
-        </div>
+        {setupItems.length > 0 ? (
+          <div className="space-y-0.5">
+            <p className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-sidebar-foreground/45 uppercase">
+              Factory setup
+            </p>
+            {setupItems.map((item) => (
+              <NavLink key={item.href} item={item} onNavigate={onNavigate} />
+            ))}
+          </div>
+        ) : null}
       </nav>
 
       <div className="mt-auto space-y-3 border-t border-sidebar-border p-3">
         <IdentitySwitcher />
         <ThemeToggle />
         <p className="px-1 text-[11px] leading-relaxed text-sidebar-foreground/50">
-          Preview only. Changes stay in this session.
+          Preview identity switch. Production sign-in is not connected.
         </p>
       </div>
     </div>

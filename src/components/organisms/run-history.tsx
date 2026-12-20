@@ -47,7 +47,7 @@ export function RunHistory({
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm">
           You are looking at an earlier run.{" "}
           <Link
-            href={tab ? `/runs/${latest.id}?tab=${tab}` : `/runs/${latest.id}`}
+            href={tab ? `/requests/${latest.id}?tab=${tab}` : `/requests/${latest.id}`}
             className="font-medium text-primary underline-offset-2 hover:underline"
           >
             Open the latest run
@@ -61,7 +61,7 @@ export function RunHistory({
           const number = runNumber(runs, run.id);
           const selected = run.id === currentId;
           const isLatest = run.id === latest.id;
-          const href = tab ? `/runs/${run.id}?tab=${tab}` : `/runs/${run.id}`;
+          const href = tab ? `/requests/${run.id}?tab=${tab}` : `/requests/${run.id}`;
 
           return (
             <li key={run.id}>

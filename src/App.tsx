@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { BrowserRouter, Outlet, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { AppShell } from "@/components/templates/app-shell";
 import { HomePage } from "@/pages/home";
@@ -44,8 +44,10 @@ export default function App() {
       <Routes>
         <Route element={<AppLayout />}>
           <Route index element={<HomePage />} />
-          <Route path="runs" element={<RunsPage />} />
-          <Route path="runs/:id" element={<RunDetailPage />} />
+          <Route path="requests" element={<RunsPage />} />
+          <Route path="requests/:id" element={<RunDetailPage />} />
+          <Route path="runs" element={<Navigate to="/requests" replace />} />
+          <Route path="runs/:id" element={<RunAlias />} />
           <Route path="queue" element={<QueuePage />} />
           <Route path="incoming" element={<IncomingPage />} />
           <Route path="releases" element={<ReleasesPage />} />
@@ -58,7 +60,8 @@ export default function App() {
           <Route path="specs/:id" element={<SpecDetailRedirect />} />
           <Route path="rules" element={<RulesPage />} />
           <Route path="prompts" element={<PromptsPage />} />
-          <Route path="metrics" element={<MetricsPage />} />
+          <Route path="performance" element={<MetricsPage />} />
+          <Route path="metrics" element={<Navigate to="/performance" replace />} />
           <Route path="evals" element={<EvalsPage />} />
           <Route path="governance" element={<GovernancePage />} />
           <Route path="traces" element={<TracesPage />} />
@@ -68,4 +71,10 @@ export default function App() {
       </Routes>
     </BrowserRouter>
   );
+}
+
+function RunAlias() {
+  const { id } = useParams();
+  const location = useLocation();
+  return <Navigate to={`/requests/${id}${location.search}`} replace />;
 }

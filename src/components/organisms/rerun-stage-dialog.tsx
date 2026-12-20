@@ -100,7 +100,7 @@ export function RerunStageDialog({
                   description: `Instructions v${promptVersion} · Rules v${rulesVersion}`,
                 }
               );
-              navigate(`/runs/${next.id}?tab=work`);
+              navigate(`/requests/${next.id}?tab=work`);
             }}
           >
             Start another run

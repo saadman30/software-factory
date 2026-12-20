@@ -41,7 +41,7 @@ export const runStatusCopy: Record<
   },
   planning: {
     label: "Planning the change",
-    next: "No action needed. The factory is deciding which files to change.",
+    next: "Watch the live plan step. Pause or cancel stays next to the output.",
     tone: "progress",
   },
   awaiting_plan: {
@@ -51,12 +51,12 @@ export const runStatusCopy: Record<
   },
   generating: {
     label: "Writing the code",
-    next: "No action needed. The factory is writing the change.",
+    next: "Watch the live write step. Pause or cancel stays next to the output.",
     tone: "progress",
   },
   verifying: {
     label: "Running checks",
-    next: "No action needed. Automated checks are running on the change.",
+    next: "Watch the live check step. Pause or cancel stays next to the output.",
     tone: "progress",
   },
   passed: {
@@ -216,8 +216,8 @@ export function runBucket(status: RunStatus): RunBucket {
 
 export const bucketLabel: Record<RunBucket | "all", string> = {
   all: "All requests",
-  needs_you: "Needs you",
-  in_progress: "In progress",
-  failed: "Failed checks",
+  needs_you: "Needs me",
+  in_progress: "In factory",
+  failed: "Failed",
   done: "Merged",
 };

@@ -1,10 +1,9 @@
 import { useNavigate } from "react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Eye,
   MapPin,
-  MessageSquareText,
   Send,
   UserRound,
 } from "lucide-react";
@@ -20,12 +19,30 @@ import {
 } from "@/components/atoms/ui/select";
 import { roleLabel, urgencyLabel } from "@/lib/copy";
 import { intakeFieldsFromArticle } from "@/lib/knowledge";
-import type { RequesterRole, SpecFields } from "@/lib/types";
+import type { SpecFields } from "@/lib/types";
 import { KnowledgeArticlePicker, KnowledgeSourceBanner } from "@/components/molecules/knowledge-source";
 import { useRuns } from "@/providers/runs-provider";
+import { useFactory } from "@/providers/factory-provider";
 
-const roles: RequesterRole[] = ["support", "pm", "cto", "dev"];
 const urgencies: SpecFields["urgency"][] = ["low", "medium", "high", "critical"];
+
+type IntakeDraft = {
+  articleId?: string;
+  whatUserSees?: string;
+  whatTheyExpect?: string;
+  scenario?: string;
+  screenArea?: string;
+  urgency?: SpecFields["urgency"];
+};
+
+function readDraft(key: string): IntakeDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? "null") as IntakeDraft | null;
+  } catch {
+    return null;
+  }
+}
 
 export function IntakeForm({
   onComplete,
@@ -40,6 +57,8 @@ export function IntakeForm({
 }) {
   const navigate = useNavigate();
   const { addRun, getKnowledgeArticle } = useRuns();
+  const { currentUser } = useFactory();
+  const draftKey = `intake-draft:${basedOnArticleId ?? "new"}`;
   const firstErrorRef = useRef<HTMLTextAreaElement>(null);
   const startingArticle = basedOnArticleId
     ? getKnowledgeArticle(basedOnArticleId)
@@ -48,15 +67,34 @@ export function IntakeForm({
     ? intakeFieldsFromArticle(startingArticle)
     : undefined;
 
-  const [articleId, setArticleId] = useState(basedOnArticleId ?? "");
-  const [role, setRole] = useState<RequesterRole>("support");
-  const [name, setName] = useState("");
-  const [whatUserSees, setWhatUserSees] = useState(startingFields?.whatUserSees ?? "");
-  const [whatTheyExpect, setWhatTheyExpect] = useState("");
-  const [scenario, setScenario] = useState("");
-  const [screenArea, setScreenArea] = useState(startingFields?.screenArea ?? "");
-  const [urgency, setUrgency] = useState<SpecFields["urgency"]>("medium");
+  const saved = readDraft(draftKey);
+  const [articleId, setArticleId] = useState(basedOnArticleId ?? saved?.articleId ?? "");
+  const role = currentUser.role;
+  const name = currentUser.name;
+  const [whatUserSees, setWhatUserSees] = useState(saved?.whatUserSees ?? startingFields?.whatUserSees ?? "");
+  const [whatTheyExpect, setWhatTheyExpect] = useState(saved?.whatTheyExpect ?? "");
+  const [scenario, setScenario] = useState(saved?.scenario ?? "");
+  const [screenArea, setScreenArea] = useState(saved?.screenArea ?? startingFields?.screenArea ?? "");
+  const [urgency, setUrgency] = useState<SpecFields["urgency"]>(saved?.urgency ?? "medium");
   const [errors, setErrors] = useState<{ sees?: string; expect?: string }>({});
+  const dirty = Boolean(whatUserSees || whatTheyExpect || scenario || screenArea);
+
+  useEffect(() => {
+    sessionStorage.setItem(
+      draftKey,
+      JSON.stringify({ articleId, whatUserSees, whatTheyExpect, scenario, screenArea, urgency })
+    );
+  }, [articleId, draftKey, scenario, screenArea, urgency, whatTheyExpect, whatUserSees]);
+
+  useEffect(() => {
+    function onLeave(event: BeforeUnloadEvent) {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [dirty]);
 
   function applyArticle(nextId: string) {
     setArticleId(nextId);
@@ -115,18 +153,16 @@ export function IntakeForm({
     toast.success("Request started", {
       description: "The factory is asking a few follow-up questions.",
     });
+    sessionStorage.removeItem(draftKey);
     onComplete?.();
-    navigate(`/runs/${run.id}`);
+    navigate(`/requests/${run.id}`);
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-      <div className="flex gap-3 rounded-xl border border-primary/15 bg-primary/6 p-4 text-sm leading-relaxed text-muted-foreground">
-        <MessageSquareText className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-        <p>
-          Write this the way you would explain it to a teammate. After you submit, the factory will ask follow-up questions and then plan, write, and check the change.
-        </p>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        Describe the change in plain language. The factory will ask follow-up questions next.
+      </p>
 
       {lockArticle && articleId ? (
         <KnowledgeSourceBanner articleId={articleId} action="change" />
@@ -139,33 +175,9 @@ export function IntakeForm({
           <UserRound className="size-4 text-primary" aria-hidden="true" />
           Who is asking
         </legend>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="space-y-1.5 text-sm">
-            <span className="font-medium">Your name</span>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Optional, e.g. Maya Chen…"
-              autoComplete="name"
-              className="h-10"
-            />
-          </label>
-          <label className="space-y-1.5 text-sm">
-            <span className="font-medium">Your role</span>
-            <Select value={role} onValueChange={(v) => v && setRole(v as RequesterRole)}>
-              <SelectTrigger className="h-10 w-full" aria-label="Your role">
-                <SelectValue>{roleLabel[role]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {roles.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {roleLabel[r]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          Signed in as <span className="font-medium text-foreground">{name}</span> · {roleLabel[role]}
+        </p>
         <label className="block space-y-1.5 text-sm">
           <span className="font-medium">How urgent is this?</span>
           <Select

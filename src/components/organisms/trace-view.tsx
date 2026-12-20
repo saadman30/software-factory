@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { Link } from "@/components/atoms/link";
 import { Copy, Download } from "lucide-react";
 import { toast } from "sonner";
@@ -30,7 +31,23 @@ export function TraceView({
   trace: Trace;
   compact?: boolean;
 }) {
-  const [tab, setTab] = useState<TraceTab>("waterfall");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("traceTab");
+  const tab: TraceTab =
+    tabParam === "logs" || tabParam === "resource" || tabParam === "waterfall"
+      ? tabParam
+      : "waterfall";
+  function setTab(next: TraceTab) {
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        if (next === "waterfall") params.delete("traceTab");
+        else params.set("traceTab", next);
+        return params;
+      },
+      { replace: true }
+    );
+  }
   const [selectedId, setSelectedId] = useState<string | null>(trace.rootSpanId);
   const selected = trace.spans.find((span) => span.spanId === selectedId) ?? trace.spans[0];
   const logs = useMemo(() => correlatedLogs(trace), [trace]);
@@ -100,7 +117,7 @@ export function TraceView({
               variant="outline"
               size="sm"
               nativeButton={false}
-              render={<Link href={`/runs/${trace.runId}?tab=trace`} />}
+              render={<Link href={`/requests/${trace.runId}?tab=trace`} />}
             >
               Open request
             </Button>

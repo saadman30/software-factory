@@ -603,8 +603,14 @@ export function buildTrace(run: Run, options: BuildTraceOptions = {}): Trace {
   };
 }
 
+export function hasFactoryRun(run: Run): boolean {
+  if (["draft", "ready"].includes(run.status)) return false;
+  return run.stages.some((stage) => stage.status !== "pending");
+}
+
 export function buildTraces(runs: Run[], nowMs = Date.now()): Trace[] {
   return runs
+    .filter(hasFactoryRun)
     .map((run) =>
       buildTrace(run, {
         siblingRuns: runsForRequest(runs, requestIdFor(run)),

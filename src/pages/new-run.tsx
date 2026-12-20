@@ -33,14 +33,10 @@ export function NewRunPage() {
         <PageHeader
           eyebrow="Work"
           title="New request"
-          description={
-            from
-              ? "Describe what should change on this living spec. The new request stays linked to it, and merge publishes the next version."
-              : "Describe a FormFlow change in plain language. The factory will ask follow-up questions, then plan, write, and check the change."
-          }
+          description="One description is enough. The factory will ask only what it still needs."
           icon={<PenLine className="size-5" aria-hidden="true" />}
           actions={
-            <Button variant="outline" nativeButton={false} render={<Link href="/runs" />}>
+            <Button variant="outline" nativeButton={false} render={<Link href="/requests" />}>
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               Back to requests
             </Button>
@@ -71,23 +67,9 @@ export function NewRunPage() {
             </p>
           </div>
           <aside className="surface-card hidden space-y-3 p-4 lg:block">
-            <p className="text-[11px] font-medium tracking-[0.16em] text-copper uppercase">
-              After you send
+            <p className="text-sm text-muted-foreground">
+              Need a written goal, scope, and tests first?
             </p>
-            <ol className="space-y-3 text-sm">
-              <li>
-                <p className="font-medium">1. Clarify</p>
-                <p className="text-muted-foreground">The factory asks only what it still needs.</p>
-              </li>
-              <li>
-                <p className="font-medium">2. Approve the plan</p>
-                <p className="text-muted-foreground">A person reads the plan before any code is written.</p>
-              </li>
-              <li>
-                <p className="font-medium">3. You review and release</p>
-                <p className="text-muted-foreground">A checked pull request comes back, then Releases ships it.</p>
-              </li>
-            </ol>
             <Button
               variant="outline"
               className="w-full"

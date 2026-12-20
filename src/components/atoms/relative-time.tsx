@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { factoryNowMs } from "@/lib/clock";
 import { formatDate, formatRelativeTime } from "@/lib/format";
 
 function subscribe() {
@@ -14,7 +15,7 @@ export function RelativeTime({
 }) {
   const label = useSyncExternalStore(
     subscribe,
-    () => formatRelativeTime(iso),
+    () => formatRelativeTime(iso, factoryNowMs()),
     () => formatDate(iso)
   );
 

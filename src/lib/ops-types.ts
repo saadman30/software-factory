@@ -24,6 +24,7 @@ export type FactoryUser = {
   role: RequesterRole;
   title: string;
   permissions: FactoryPermission[];
+  lastActiveAt?: string;
 };
 
 export type RiskLevel = "low" | "medium" | "high";
@@ -88,6 +89,7 @@ export type NotificationItem = {
   createdAt: string;
   kind: "clarify" | "plan" | "review" | "decision" | "release" | "eval" | "security";
   unread: boolean;
+  audience?: string[];
 };
 
 export type AuditEvent = {

@@ -1,3 +1,4 @@
+import { shiftDates } from "./clock";
 import {
   KNOWLEDGE_ARTICLES,
   KNOWLEDGE_GLOSSARY,
@@ -326,7 +327,7 @@ function newArticleFromRequest(
 }
 
 export function buildKnowledge(runs: Run[], specs: Spec[]): KnowledgeCatalog {
-  const articles = KNOWLEDGE_ARTICLES.map(cloneArticle);
+  const articles = shiftDates(KNOWLEDGE_ARTICLES.map(cloneArticle));
   const byId = new Map(articles.map((article) => [article.id, article]));
   const requestSpecs: KnowledgeRequestSpec[] = [];
 

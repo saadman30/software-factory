@@ -29,7 +29,7 @@ export const primaryNav: NavItem[] = [
     icon: House,
   },
   {
-    href: "/runs",
+    href: "/requests",
     label: "Requests",
     description: "Changes moving through the factory",
     icon: ScrollText,
@@ -49,7 +49,7 @@ export const primaryNav: NavItem[] = [
   {
     href: "/knowledge",
     label: "Knowledge",
-    description: "Learn FormFlow, then write and run a change spec",
+    description: "FormFlow spec catalog",
     icon: Library,
   },
   {
@@ -80,7 +80,7 @@ export const secondaryNav: NavItem[] = [
     icon: FlaskConical,
   },
   {
-    href: "/metrics",
+    href: "/performance",
     label: "Performance",
     description: "Quality, cost, and speed over time",
     icon: LayoutDashboard,
@@ -101,5 +101,27 @@ export const secondaryNav: NavItem[] = [
 
 export function isNavActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
+  if (href === "/requests") {
+    return (
+      pathname === "/requests" ||
+      pathname.startsWith("/requests/") ||
+      pathname === "/runs" ||
+      pathname.startsWith("/runs/")
+    );
+  }
+  if (href === "/performance") {
+    return pathname === "/performance" || pathname === "/metrics";
+  }
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function canSeeNavItem(
+  href: string,
+  can: (permission: import("./ops-types").FactoryPermission) => boolean
+) {
+  if (href === "/prompts") return can("edit_instructions") || can("run_evals") || can("review");
+  if (href === "/evals") return can("run_evals") || can("promote_pack");
+  if (href === "/traces") return can("operate_queue") || can("view_audit") || can("review");
+  if (href === "/governance") return can("view_audit") || can("kill_switch");
+  return true;
 }

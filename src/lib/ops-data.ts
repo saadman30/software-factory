@@ -20,6 +20,7 @@ export const FACTORY_USERS: FactoryUser[] = [
     role: "support",
     title: "Support",
     permissions: ["create_request", "answer_clarify"],
+    lastActiveAt: "2026-03-16T10:12:00Z",
   },
   {
     id: "user-jordan",
@@ -27,6 +28,7 @@ export const FACTORY_USERS: FactoryUser[] = [
     role: "pm",
     title: "Product",
     permissions: ["create_request", "answer_clarify", "approve_plan", "review", "assign"],
+    lastActiveAt: "2026-03-16T11:04:00Z",
   },
   {
     id: "user-riley",
@@ -51,6 +53,7 @@ export const FACTORY_USERS: FactoryUser[] = [
       "kill_switch",
       "view_audit",
     ],
+    lastActiveAt: "2026-03-16T11:40:00Z",
   },
   {
     id: "user-casey",
@@ -68,6 +71,7 @@ export const FACTORY_USERS: FactoryUser[] = [
       "run_evals",
       "release",
     ],
+    lastActiveAt: "2026-03-16T09:48:00Z",
   },
 ];
 
@@ -76,28 +80,31 @@ export const NOTIFICATIONS: NotificationItem[] = [
     id: "ntf-1",
     title: "Approve the closed-form plan",
     body: "The factory finished planning “Block submissions when a form is closed.” Code waits until a person approves.",
-    href: "/runs/run-008",
+    href: "/requests/run-008",
     createdAt: "2026-03-15T09:16:42Z",
     kind: "plan",
     unread: true,
+    audience: ["user-jordan", "user-riley", "user-casey"],
   },
   {
     id: "ntf-2",
     title: "A request needs your decision",
     body: "Public-form authorization is still open on the SQL lookup fix.",
-    href: "/runs/run-003",
+    href: "/requests/run-003",
     createdAt: "2026-03-14T16:16:25Z",
     kind: "decision",
     unread: true,
+    audience: ["user-riley", "user-casey"],
   },
   {
     id: "ntf-3",
     title: "Ready for review",
     body: "Confirmation email time zone passed checks and is waiting for merge.",
-    href: "/runs/run-001",
+    href: "/requests/run-001",
     createdAt: "2026-03-16T11:20:00Z",
     kind: "review",
     unread: true,
+    audience: ["user-jordan", "user-riley", "user-casey"],
   },
   {
     id: "ntf-4",
@@ -107,6 +114,7 @@ export const NOTIFICATIONS: NotificationItem[] = [
     createdAt: "2026-03-16T08:00:00Z",
     kind: "eval",
     unread: false,
+    audience: ["user-riley", "user-casey"],
   },
 ];
 

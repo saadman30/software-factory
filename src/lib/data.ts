@@ -44,6 +44,7 @@ import {
   requestIdFor,
   runsForRequest,
 } from "./requests";
+import { shiftDates } from "./clock";
 import { buildKnowledge, findKnowledgeArticle, findRequestSpec } from "./knowledge";
 import { buildTrace, buildTraces, findTrace } from "./trace";
 import type {
@@ -122,7 +123,7 @@ export function getRequestIdForRun(runId: string): string | undefined {
 }
 
 export function getRules(): Rule[] {
-  return RULES;
+  return shiftDates(RULES);
 }
 
 export function getRule(id: string): Rule | undefined {
@@ -130,11 +131,11 @@ export function getRule(id: string): Rule | undefined {
 }
 
 export function getIncidents(): Incident[] {
-  return INCIDENTS;
+  return shiftDates(INCIDENTS);
 }
 
 export function getPromptConfigs(): PromptConfig[] {
-  return PROMPT_CONFIGS;
+  return shiftDates(PROMPT_CONFIGS);
 }
 
 export function getPromptConfig(stage: PromptStage): PromptConfig | undefined {
@@ -176,19 +177,19 @@ export function getKnowledgeForRequest(requestId: string): KnowledgeRequestSpec 
 }
 
 export function getFactoryUsers(): FactoryUser[] {
-  return FACTORY_USERS;
+  return shiftDates(FACTORY_USERS);
 }
 
 export function getNotifications(): NotificationItem[] {
-  return NOTIFICATIONS;
+  return shiftDates(NOTIFICATIONS);
 }
 
 export function getAuditEvents(): AuditEvent[] {
-  return AUDIT_EVENTS;
+  return shiftDates(AUDIT_EVENTS);
 }
 
 export function getIntakeItems(): IntakeItem[] {
-  return INTAKE_ITEMS;
+  return shiftDates(INTAKE_ITEMS);
 }
 
 export function getEvalCases(): EvalCase[] {
@@ -200,7 +201,7 @@ export function getFeedbackInsights(): FeedbackInsight[] {
 }
 
 export function getReleases(): ReleaseItem[] {
-  return RELEASES;
+  return shiftDates(RELEASES);
 }
 
 export function getDoraMetrics(): DoraMetrics {

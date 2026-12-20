@@ -54,7 +54,7 @@ function KnowledgeDetail({ id }: { id: string }) {
     toast.success("New spec started", {
       description: `Write what should change on “${article.title}”, then send it to the factory.`,
     });
-    navigate(`/runs/${run.id}?tab=requirements`);
+    navigate(`/requests/${run.id}?tab=requirements`);
   }
 
   if (!article) {
@@ -133,7 +133,7 @@ function KnowledgeDetail({ id }: { id: string }) {
                 size="sm"
                 variant="outline"
                 nativeButton={false}
-                render={<Link href={`/runs/${openDraft.runId}?tab=requirements`} />}
+                render={<Link href={`/requests/${openDraft.runId}?tab=requirements`} />}
               >
                 Continue draft “{openDraft.title}”
               </Button>
@@ -148,7 +148,7 @@ function KnowledgeDetail({ id }: { id: string }) {
               “{focusedChange.title}” is a proposed change. Merge publishes it as the next version.
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/runs/${focusedChange.runId}?tab=requirements`} />}>
+              <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/requests/${focusedChange.runId}?tab=requirements`} />}>
                 Open the request
               </Button>
             </div>
@@ -248,7 +248,7 @@ function KnowledgeDetail({ id }: { id: string }) {
                         nativeButton={false}
                         render={
                           <Link
-                            href={`/runs/${
+                            href={`/requests/${
                               relatedRequests.find((item) => item.requestId === selected.requestId)
                                 ?.runId ?? selected.requestId
                             }`}
@@ -283,7 +283,7 @@ function KnowledgeDetail({ id }: { id: string }) {
                         size="sm"
                         variant="outline"
                         nativeButton={false}
-                        render={<Link href={`/runs/${item.runId}?tab=requirements`} />}
+                        render={<Link href={`/requests/${item.runId}?tab=requirements`} />}
                       >
                         Open request
                       </Button>

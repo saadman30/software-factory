@@ -18,6 +18,8 @@ import { Button } from "@/components/atoms/ui/button";
 import { Textarea } from "@/components/atoms/ui/textarea";
 import { toast } from "sonner";
 import { useRuns } from "@/providers/runs-provider";
+import { PlanGate } from "@/components/organisms/run-ops";
+import { Markdown } from "@/components/molecules/markdown";
 
 export function StagePanels({
   run,
@@ -102,7 +104,7 @@ function StageBody({
     case "clarify":
       return <ClarifyPanel run={run} stage={stage} onStageChange={onStageChange} />;
     case "plan":
-      return <PlanPanel stage={stage} />;
+      return <PlanPanel run={run} stage={stage} />;
     case "generate":
       return <GeneratePanel stage={stage} />;
     case "verify":
@@ -269,7 +271,7 @@ function ClarifyPanel({
   );
 }
 
-function PlanPanel({ stage }: { stage: Stage }) {
+function PlanPanel({ run, stage }: { run: Run; stage: Stage }) {
   const plan = stage.plan;
   if (!plan) {
     return (
@@ -284,6 +286,7 @@ function PlanPanel({ stage }: { stage: Stage }) {
   }
 
   return (
+    <div className="space-y-3">
     <div className="grid gap-3 lg:grid-cols-3">
       <Card className="lg:col-span-1">
         <CardHeader className="pb-2">
@@ -350,6 +353,8 @@ function PlanPanel({ stage }: { stage: Stage }) {
         </CardContent>
       </Card>
     </div>
+    <PlanGate run={run} planVisible />
+    </div>
   );
 }
 
@@ -369,7 +374,7 @@ function GeneratePanel({ stage }: { stage: Stage }) {
   }
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-lg border border-border md:h-[420px] md:flex-row">
+    <div className="flex flex-col overflow-hidden rounded-lg border border-border md:h-[min(70vh,640px)] md:flex-row">
       <div className="max-h-40 overflow-auto border-b border-border md:max-h-none md:w-56 md:shrink-0 md:border-r md:border-b-0">
         <div className="p-2">
           <div className="mb-2 px-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -428,7 +433,7 @@ function VerifyPanel({ run, stage }: { run: Run; stage: Stage }) {
             <CardTitle className="text-sm">
               What “done” looks like{" "}
               <Link
-                href={`/runs/${run.id}?tab=requirements`}
+                href={`/requests/${run.id}?tab=requirements`}
                 className="font-normal text-primary underline-offset-2 hover:underline"
               >
                 View requirements
@@ -526,9 +531,7 @@ function PresentPanel({ run, stage }: { run: Run; stage: Stage }) {
           <CardTitle className="text-base">{present.prTitle}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <pre className="whitespace-pre-wrap rounded-md bg-muted/40 p-3 font-sans text-sm leading-relaxed">
-            {present.prDescription}
-          </pre>
+          <Markdown source={present.prDescription} />
           <Separator />
           <div>
             <div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">

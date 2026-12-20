@@ -62,7 +62,8 @@ export function StageTimeline({
   >;
 
   return (
-    <ol className="flex min-w-max items-start gap-0 overflow-x-auto px-2 py-3 [scrollbar-width:thin] sm:min-w-0">
+    <>
+    <ol className="hidden min-w-max items-start gap-0 overflow-x-auto px-2 py-3 [scrollbar-width:thin] sm:flex sm:min-w-0">
       {stageOrder.map((key, index) => {
         const stage = byKey[key];
         const isActive = active === key;
@@ -112,5 +113,32 @@ export function StageTimeline({
         );
       })}
     </ol>
+    <ol className="space-y-1 px-2 py-2 sm:hidden">
+      {stageOrder.map((key) => {
+        const stage = byKey[key];
+        const isActive = active === key;
+        const copy = stageCopy[key];
+        return (
+          <li key={key}>
+            <button
+              type="button"
+              onClick={() => onSelect(key)}
+              aria-current={isActive ? "step" : undefined}
+              className={cn(
+                "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm",
+                isActive ? "bg-primary/6 font-medium" : "hover:bg-muted/50"
+              )}
+            >
+              <span>{copy.short}</span>
+              <span className="text-xs text-muted-foreground">
+                {statusLabel[stage.status]}
+                {stage.durationSec != null ? ` · ${formatDuration(stage.durationSec)}` : ""}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+    </>
   );
 }

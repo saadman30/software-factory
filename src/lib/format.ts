@@ -1,3 +1,5 @@
+import { factoryNowMs } from "./clock";
+
 export function formatDuration(sec: number | null | undefined): string {
   if (sec == null) return "—";
   if (sec < 60) return `${sec}s`;
@@ -33,7 +35,7 @@ export function formatDate(iso: string): string {
   );
 }
 
-export function formatRelativeTime(iso: string, now = Date.now()): string {
+export function formatRelativeTime(iso: string, now = factoryNowMs()): string {
   const deltaSec = Math.round((new Date(iso).getTime() - now) / 1000);
   const abs = Math.abs(deltaSec);
   const rtf = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });

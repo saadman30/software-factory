@@ -515,7 +515,7 @@ export function SpecNewPage() {
                 </Button>
                 <Button variant="outline" onClick={skipToEnd}>
                   <SkipForward className="size-3.5" aria-hidden="true" />
-                  Use example answers
+                  Demo: fill example answers
                 </Button>
               </div>
             </CardContent>
@@ -535,7 +535,7 @@ export function SpecNewPage() {
               </div>
               {started && !done ? (
                 <Button size="sm" variant="outline" onClick={skipToEnd}>
-                  Skip remaining
+                  Demo: skip remaining
                 </Button>
               ) : null}
             </CardHeader>
@@ -621,7 +621,7 @@ export function SpecNewPage() {
                     toast.success("Draft request saved", {
                       description: "Requirements stay on this request until you send it.",
                     });
-                    navigate(`/runs/${run.id}?tab=requirements`);
+                    navigate(`/requests/${run.id}?tab=requirements`);
                   }}
                 >
                   Save draft request
@@ -631,7 +631,7 @@ export function SpecNewPage() {
                   nativeButton={false}
                   render={
                     <Link
-                      href={`/runs/${getRunForSpec("spec-003")?.id ?? "run-015"}?tab=requirements`}
+                      href={`/requests/${getRunForSpec("spec-003")?.id ?? "run-015"}?tab=requirements`}
                     />
                   }
                 >
