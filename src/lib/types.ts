@@ -183,6 +183,14 @@ export interface Run {
   specId?: string;
   /** Living knowledge spec this request is written against. */
   basedOnArticleId?: string;
+  /** Living-spec version the change was written against. */
+  basedOnArticleVersion?: string;
+  /** Spec version frozen when the request was sent to the factory. */
+  governingSpecVersion?: string;
+  /** FormFlow commit SHA the verify stage tested. */
+  commitSha?: string;
+  /** True when a person confirmed the living-spec match or a new capability. */
+  livingMatchConfirmed?: boolean;
 }
 
 export type SpecStatus = "draft" | "ready" | "in_progress" | "verified";
@@ -214,7 +222,23 @@ export type SpecLintCode =
   | "ac_without_tests"
   | "missing_negative"
   | "unresolved_question"
-  | "empty_non_goals";
+  | "empty_non_goals"
+  | "missing_title"
+  | "missing_intent"
+  | "missing_scope"
+  | "missing_context_files"
+  | "missing_must_criterion"
+  | "missing_living_spec"
+  | "unconfirmed_match"
+  | "unobservable_then"
+  | "missing_context_file"
+  | "missing_test_runner"
+  | "generic_generated_test"
+  | "missing_design"
+  | "schema_invalid"
+  | "stale_living_spec";
+
+export type SpecDeltaOp = "ADDED" | "MODIFIED" | "REMOVED";
 
 export interface SpecTestCase {
   id: string;
@@ -225,6 +249,9 @@ export interface SpecTestCase {
   expectedResult: string;
   lastResult: SpecTestResult;
   source?: SpecTestSource;
+  /** Named PHPUnit, e2e, or security case this criterion test binds to. */
+  file?: string;
+  commitSha?: string;
 }
 
 export interface SpecAcceptanceCriterion {
@@ -253,6 +280,31 @@ export interface SpecLintFinding {
   criterionId?: string;
 }
 
+export interface SpecCriterionDelta {
+  op: SpecDeltaOp;
+  criterionId: string;
+}
+
+export interface SpecDesignFile {
+  path: string;
+  action: "create" | "modify" | "delete";
+  criterionIds: string[];
+}
+
+export interface SpecDesign {
+  files: SpecDesignFile[];
+  interfaces: string[];
+  data: string[];
+  risks: { description: string; mitigation: string }[];
+}
+
+export interface SpecWaiver {
+  criterionIds: string[];
+  reason: string;
+  namedBy: string;
+  at: string;
+}
+
 export interface Spec {
   id: string;
   title: string;
@@ -268,6 +320,25 @@ export interface Spec {
   runIds: string[];
   /** Living knowledge spec this change spec updates. */
   basedOnArticleId?: string;
+  /** Living-spec version this change was written against. */
+  basedOnArticleVersion?: string;
+  /** Explicit new capability, used when no living spec exists yet. */
+  newCapability?: boolean;
+  /** Person confirmed the living-spec match, or chose a new capability. */
+  livingMatchConfirmed?: boolean;
+  /** Monotonic change-spec revision. Frozen at send. */
+  version?: string;
+  frozenAt?: string;
+  /** Proposed living-spec summary after this change ships. */
+  resultingSummary?: string;
+  /** Proposed living-spec behavior after this change ships. */
+  resultingHowItWorks?: string;
+  /** Living-spec criterion IDs this change supersedes. */
+  supersededCriterionIds?: string[];
+  criterionDeltas?: SpecCriterionDelta[];
+  design?: SpecDesign;
+  waiver?: SpecWaiver;
+  commitSha?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -448,12 +519,18 @@ export interface KnowledgeCriterion {
   then: string;
   category: SpecCriterionCategory;
   priority: SpecPriority;
+  testCaseIds: string[];
 }
 
 export interface KnowledgeTestCase {
   id: string;
   title: string;
   expectedResult: string;
+  level?: SpecTestLevel;
+  lastResult?: SpecTestResult;
+  criterionIds?: string[];
+  file?: string;
+  commitSha?: string;
 }
 
 export interface KnowledgeDecision {
@@ -496,8 +573,26 @@ export interface KnowledgeChange {
   updatedAt: string;
 }
 
+export type KnowledgeDriftKind =
+  | "missing_file"
+  | "failing_test"
+  | "untested_criterion"
+  | "out_of_scope_diff";
+
+export type KnowledgeDriftStatus = "open" | "fix_code" | "fix_spec" | "accepted";
+
+export interface KnowledgeDriftFinding {
+  id: string;
+  articleId: string;
+  kind: KnowledgeDriftKind;
+  status: KnowledgeDriftStatus;
+  detail: string;
+  openedAt: string;
+}
+
 export interface KnowledgeArticle {
   id: string;
+  pluginId: string;
   title: string;
   area: KnowledgeArea;
   status: KnowledgeStatus;
@@ -511,6 +606,9 @@ export interface KnowledgeArticle {
   relatedRequestIds: string[];
   relatedSpecIds: string[];
   relatedArticleIds: string[];
+  owner: string;
+  reviewers: string[];
+  lastConfirmedAt: string;
   updatedAt: string;
 }
 
@@ -519,7 +617,9 @@ export interface KnowledgeRequestSpec {
   requestId: string;
   runId: string;
   specId?: string;
+  specVersion?: string;
   articleId: string;
+  basedOnArticleVersion?: string;
   title: string;
   area: KnowledgeArea;
   phase: KnowledgeRequestPhase;
@@ -528,6 +628,7 @@ export interface KnowledgeRequestSpec {
   createdAt: string;
   updatedAt: string;
   publishedVersion?: string;
+  livingMatchConfirmed?: boolean;
 }
 
 export interface KnowledgeGlossaryTerm {
@@ -536,8 +637,17 @@ export interface KnowledgeGlossaryTerm {
   articleId?: string;
 }
 
+export interface ProductBaseline {
+  pluginId: string;
+  releaseVersion: string;
+  livingSpecVersions: { articleId: string; version: string }[];
+}
+
 export interface KnowledgeCatalog {
+  pluginId: string;
   articles: KnowledgeArticle[];
   requestSpecs: KnowledgeRequestSpec[];
   glossary: KnowledgeGlossaryTerm[];
+  driftFindings: KnowledgeDriftFinding[];
+  baseline?: ProductBaseline;
 }

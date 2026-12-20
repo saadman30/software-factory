@@ -65,6 +65,14 @@ function ReleasesBody() {
                 <div>
                   <p className="font-medium">{release.title}</p>
                   <p className="text-sm text-muted-foreground">Version {release.version}</p>
+                  {release.livingSpecBaseline?.length ? (
+                    <p className="text-xs text-muted-foreground">
+                      Living specs:{" "}
+                      {release.livingSpecBaseline
+                        .map((item) => `${item.articleId} ${item.version}`)
+                        .join(", ")}
+                    </p>
+                  ) : null}
                   <Link href={requestHref(release.runId)} className="text-sm text-primary hover:underline">
                     Open request
                   </Link>

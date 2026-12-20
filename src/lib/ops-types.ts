@@ -16,7 +16,10 @@ export type FactoryPermission =
   | "release"
   | "rollback"
   | "kill_switch"
-  | "view_audit";
+  | "view_audit"
+  | "edit_spec"
+  | "approve_spec"
+  | "publish_knowledge";
 
 export type FactoryUser = {
   id: string;
@@ -119,6 +122,10 @@ export type EvalCase = {
   candidate: "pass" | "fail" | "pending";
   passAt3: number;
   notes: string;
+  livingSpecId?: string;
+  livingSpecVersion?: string;
+  changeSpecId?: string;
+  changeSpecVersion?: string;
 };
 
 export type FeedbackInsight = {
@@ -139,6 +146,7 @@ export type ReleaseItem = {
   wpOrg: "pending" | "submitted" | "published" | "held";
   health: "healthy" | "watch" | "rolled_back";
   mergedAt: string;
+  livingSpecBaseline?: { articleId: string; version: string }[];
 };
 
 export type DoraMetrics = {

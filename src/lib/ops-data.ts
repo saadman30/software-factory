@@ -19,7 +19,7 @@ export const FACTORY_USERS: FactoryUser[] = [
     name: "Alex Support",
     role: "support",
     title: "Support",
-    permissions: ["create_request", "answer_clarify"],
+    permissions: ["create_request", "answer_clarify", "edit_spec"],
     lastActiveAt: "2026-03-16T10:12:00Z",
   },
   {
@@ -27,7 +27,15 @@ export const FACTORY_USERS: FactoryUser[] = [
     name: "Jordan PM",
     role: "pm",
     title: "Product",
-    permissions: ["create_request", "answer_clarify", "approve_plan", "review", "assign"],
+    permissions: [
+      "create_request",
+      "answer_clarify",
+      "approve_plan",
+      "review",
+      "assign",
+      "edit_spec",
+      "approve_spec",
+    ],
     lastActiveAt: "2026-03-16T11:04:00Z",
   },
   {
@@ -52,6 +60,9 @@ export const FACTORY_USERS: FactoryUser[] = [
       "rollback",
       "kill_switch",
       "view_audit",
+      "edit_spec",
+      "approve_spec",
+      "publish_knowledge",
     ],
     lastActiveAt: "2026-03-16T11:40:00Z",
   },
@@ -70,6 +81,9 @@ export const FACTORY_USERS: FactoryUser[] = [
       "operate_queue",
       "run_evals",
       "release",
+      "edit_spec",
+      "approve_spec",
+      "publish_knowledge",
     ],
     lastActiveAt: "2026-03-16T09:48:00Z",
   },
@@ -190,6 +204,10 @@ export const EVAL_CASES: EvalCase[] = [
     candidate: "pass",
     passAt3: 1,
     notes: "Golden request from a merged change. Candidate kept the first-attempt pass.",
+    livingSpecId: "kb-confirmation-email",
+    livingSpecVersion: "1.0",
+    changeSpecId: "spec-001",
+    changeSpecVersion: "1",
   },
   {
     id: "eval-2",
@@ -199,6 +217,10 @@ export const EVAL_CASES: EvalCase[] = [
     candidate: "pass",
     passAt3: 0.67,
     notes: "Still needs one repair on two of three candidate runs.",
+    livingSpecId: "kb-license",
+    livingSpecVersion: "1.0",
+    changeSpecId: "spec-002",
+    changeSpecVersion: "1",
   },
   {
     id: "eval-3",
@@ -208,6 +230,10 @@ export const EVAL_CASES: EvalCase[] = [
     candidate: "fail",
     passAt3: 0,
     notes: "Both packs stop for a person. That is the expected outcome.",
+    livingSpecId: "kb-entry-lookup",
+    livingSpecVersion: "1.0",
+    changeSpecId: "spec-005",
+    changeSpecVersion: "1",
   },
   {
     id: "eval-4",
@@ -217,6 +243,10 @@ export const EVAL_CASES: EvalCase[] = [
     candidate: "pending",
     passAt3: 0,
     notes: "Candidate pack has not finished this replay yet.",
+    livingSpecId: "kb-closed-forms",
+    livingSpecVersion: "1.0",
+    changeSpecId: "spec-008-closed",
+    changeSpecVersion: "1",
   },
   {
     id: "eval-5",
@@ -226,6 +256,10 @@ export const EVAL_CASES: EvalCase[] = [
     candidate: "pass",
     passAt3: 0.67,
     notes: "Candidate recovered a previously failed delete path.",
+    livingSpecId: "kb-form-builder",
+    livingSpecVersion: "1.0",
+    changeSpecId: "spec-009-delete",
+    changeSpecVersion: "1",
   },
   {
     id: "eval-6",
@@ -235,6 +269,10 @@ export const EVAL_CASES: EvalCase[] = [
     candidate: "pass",
     passAt3: 1,
     notes: "Stable across three candidate runs.",
+    livingSpecId: "kb-entries",
+    livingSpecVersion: "1.2",
+    changeSpecId: "spec-005-csv",
+    changeSpecVersion: "1",
   },
 ];
 
@@ -275,6 +313,10 @@ export const RELEASES: ReleaseItem[] = [
     wpOrg: "published",
     health: "healthy",
     mergedAt: "2026-03-12T15:10:00Z",
+    livingSpecBaseline: [
+      { articleId: "kb-entries", version: "1.2" },
+      { articleId: "kb-confirmation-email", version: "1.0" },
+    ],
   },
   {
     id: "rel-011",
@@ -285,6 +327,10 @@ export const RELEASES: ReleaseItem[] = [
     wpOrg: "published",
     health: "healthy",
     mergedAt: "2026-03-04T11:40:00Z",
+    livingSpecBaseline: [
+      { articleId: "kb-entries", version: "1.1" },
+      { articleId: "kb-confirmation-email", version: "1.0" },
+    ],
   },
 ];
 

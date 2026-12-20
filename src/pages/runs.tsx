@@ -14,7 +14,7 @@ export function RunsPage() {
         <PageHeader
           eyebrow="Work"
           title="Requests"
-          description="Open a request to see the next step."
+          description="Each request proposes a change to a current spec. Open one to see the next step."
           icon={<ScrollText className="size-5" aria-hidden="true" />}
           actions={
             <Button size="lg" className="hidden h-10 lg:inline-flex" nativeButton={false} render={<Link href="/new" />}>

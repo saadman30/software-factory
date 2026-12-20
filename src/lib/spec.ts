@@ -1,4 +1,6 @@
+import { missingFormflowFiles } from "./formflow-files";
 import type {
+  KnowledgeArticle,
   Run,
   Spec,
   SpecAcceptanceCriterion,
@@ -8,6 +10,11 @@ import type {
   SpecTestCase,
   SpecTestLevel,
 } from "./types";
+
+export type SpecLintContext = {
+  article?: KnowledgeArticle;
+  requireMatchConfirm?: boolean;
+};
 
 export const SPEC_TEST_KINDS: { value: SpecTestLevel; label: string }[] = [
   { value: "unit", label: "Unit" },
@@ -158,13 +165,195 @@ export function findEmptyNonGoals(spec: Spec): SpecLintFinding[] {
   ];
 }
 
-export function lintSpec(spec: Spec): SpecLintFinding[] {
+const UNOBSERVABLE = [
+  "behavior stays correct",
+  "the ui or api does not break",
+  "behavior in scope is covered",
+  "the requested behavior is visible",
+  "primary behavior works",
+  "works as expected",
+];
+
+const OBSERVABLE =
+  /\b(show|shows|shown|display|print|include|return|returns|reject|block|store|stored|save|saved|403|429|http|empty|notice|line|text|email|403|download|csv|403|omit|escape|403|message|403)\b/i;
+
+export function findRequiredFields(spec: Spec): SpecLintFinding[] {
+  const findings: SpecLintFinding[] = [];
+  if (!spec.title.trim() || spec.title === "Untitled draft") {
+    findings.push({
+      id: "lint-missing-title",
+      code: "missing_title",
+      severity: "blocking",
+      message: "The requirements need a title.",
+      suggestion: "Name the change in one short line.",
+    });
+  }
+  if (!spec.intent.trim()) {
+    findings.push({
+      id: "lint-missing-intent",
+      code: "missing_intent",
+      severity: "blocking",
+      message: "The requirements need a goal.",
+      suggestion: "Write what people should notice after this ships.",
+    });
+  }
+  if (spec.scope.filter((item) => item.trim()).length === 0) {
+    findings.push({
+      id: "lint-missing-scope",
+      code: "missing_scope",
+      severity: "blocking",
+      message: "The requirements need at least one in-scope item.",
+      suggestion: "Name the FormFlow screen, email, or route that changes.",
+    });
+  }
+  if (spec.contextFiles.filter((item) => item.trim()).length === 0) {
+    findings.push({
+      id: "lint-missing-context",
+      code: "missing_context_files",
+      severity: "blocking",
+      message: "The requirements do not name the FormFlow files the factory should read.",
+      suggestion: "Add at least one context file from the living spec or the plugin.",
+    });
+  }
+  if (!spec.acceptanceCriteria.some((ac) => ac.priority === "must")) {
+    findings.push({
+      id: "lint-missing-must",
+      code: "missing_must_criterion",
+      severity: "blocking",
+      message: "The requirements need at least one must-have result.",
+      suggestion: "Mark the result that must ship as must.",
+    });
+  }
+  return findings;
+}
+
+export function findLivingSpecLink(spec: Spec, context?: SpecLintContext): SpecLintFinding[] {
+  const findings: SpecLintFinding[] = [];
+  if (!spec.basedOnArticleId && !spec.newCapability) {
+    findings.push({
+      id: "lint-missing-living-spec",
+      code: "missing_living_spec",
+      severity: "blocking",
+      message: "This change is not linked to a living spec.",
+      suggestion: "Pick the current FormFlow spec this change updates, or mark it as a new capability.",
+    });
+  }
+  if (context?.requireMatchConfirm && !spec.livingMatchConfirmed && !spec.newCapability) {
+    findings.push({
+      id: "lint-unconfirmed-match",
+      code: "unconfirmed_match",
+      severity: "blocking",
+      message: "The living-spec match still needs a person to confirm it.",
+      suggestion: "Confirm the suggested living spec before sending this request.",
+    });
+  }
+  if (
+    spec.basedOnArticleId &&
+    spec.basedOnArticleVersion &&
+    context?.article &&
+    spec.basedOnArticleVersion !== context.article.currentVersion
+  ) {
+    findings.push({
+      id: "lint-stale-living-spec",
+      code: "stale_living_spec",
+      severity: "blocking",
+      message: `This change was written against version ${spec.basedOnArticleVersion}, and the living spec is now ${context.article.currentVersion}.`,
+      suggestion: "Rebase the change spec onto the current living-spec version.",
+    });
+  }
+  return findings;
+}
+
+export function findUnobservableThen(spec: Spec): SpecLintFinding[] {
+  return spec.acceptanceCriteria.flatMap((ac, i) => {
+    const then = ac.then.trim();
+    const lower = then.toLowerCase();
+    const generic = UNOBSERVABLE.some((phrase) => lower.includes(phrase));
+    const observable = OBSERVABLE.test(then) || then.length >= 40;
+    if (then && !generic && observable) return [];
+    return [
+      {
+        id: `lint-then-${i}`,
+        code: "unobservable_then" as const,
+        severity: "blocking" as const,
+        message: "This result does not name something a person or test can observe.",
+        suggestion: "Say the exact message, status code, stored value, or screen text.",
+        criterionId: ac.id,
+      },
+    ];
+  });
+}
+
+export function findMissingContextFiles(spec: Spec): SpecLintFinding[] {
+  return missingFormflowFiles(spec.contextFiles).map((file, i) => ({
+    id: `lint-missing-file-${i}`,
+    code: "missing_context_file" as const,
+    severity: "blocking" as const,
+    message: `${file} is not in the FormFlow file list.`,
+    suggestion: "Use a real FormFlow path, or add the file to the plugin before planning.",
+  }));
+}
+
+export function findTestsWithoutRunner(spec: Spec): SpecLintFinding[] {
+  return spec.testCases
+    .filter((test) => !test.file?.trim())
+    .map((test, i) => ({
+      id: `lint-runner-${i}`,
+      code: "missing_test_runner" as const,
+      severity: "warning" as const,
+      message: `${test.title} is not bound to a named PHPUnit, e2e, or security case.`,
+      suggestion: "Add the test file that will run this case.",
+    }));
+}
+
+export function findGenericGeneratedTests(spec: Spec): SpecLintFinding[] {
+  return spec.testCases
+    .filter(
+      (test) =>
+        test.source === "generated" &&
+        /behavior in scope is covered/i.test(test.expectedResult)
+    )
+    .map((test, i) => ({
+      id: `lint-generic-test-${i}`,
+      code: "generic_generated_test" as const,
+      severity: "blocking" as const,
+      message: `${test.title} still has a placeholder assertion.`,
+      suggestion: "Replace the generated expected result with the exact FormFlow outcome.",
+    }));
+}
+
+export function findMissingDesign(spec: Spec): SpecLintFinding[] {
+  const needsDesign =
+    spec.contextFiles.length > 1 ||
+    spec.acceptanceCriteria.some((ac) => ac.category === "security");
+  if (!needsDesign) return [];
+  if (spec.design && spec.design.files.length > 0) return [];
   return [
+    {
+      id: "lint-missing-design",
+      code: "missing_design",
+      severity: "blocking",
+      message: "Security or multi-file work needs a short design.",
+      suggestion: "List the files, interfaces, data, and risks, and trace them to criteria.",
+    },
+  ];
+}
+
+export function lintSpec(spec: Spec, context?: SpecLintContext): SpecLintFinding[] {
+  return [
+    ...findRequiredFields(spec),
+    ...findLivingSpecLink(spec, context),
     ...findVagueWords(spec),
     ...findCriteriaWithoutTests(spec),
     ...findMissingNegativePath(spec),
     ...findUnresolvedQuestions(spec),
     ...findEmptyNonGoals(spec),
+    ...findUnobservableThen(spec),
+    ...findMissingContextFiles(spec),
+    ...findTestsWithoutRunner(spec),
+    ...findGenericGeneratedTests(spec),
+    ...findMissingDesign(spec),
+    ...validateSpecSchema(spec),
   ];
 }
 
@@ -294,6 +483,7 @@ export function addTestCase(spec: Spec, input: NewSpecTestInput): Spec {
     expectedResult: input.expectedResult.trim(),
     lastResult: "not_run",
     source: "manual",
+    file: spec.contextFiles.find((file) => file.startsWith("tests/")),
   };
   const criterionIds = input.criterionIds ?? [];
   return {
@@ -355,7 +545,22 @@ export function criteriaIdsForTest(spec: Spec, testId: string): string[] {
     .map((ac) => ac.id);
 }
 
-/** Simulate AI proposing tests from scope and uncovered criteria. */
+function defaultTestFile(spec: Spec, level: SpecTestLevel): string {
+  if (level === "security") {
+    return spec.contextFiles.find((file) => file.startsWith("tests/")) ?? "tests/phpunit/Entries/LookupTest.php";
+  }
+  const named = spec.contextFiles.find((file) => file.startsWith("tests/"));
+  if (named) return named;
+  if (spec.contextFiles.some((file) => file.includes("email"))) {
+    return "tests/phpunit/Email/FormConfirmedTest.php";
+  }
+  if (spec.contextFiles.some((file) => file.includes("entries"))) {
+    return "tests/phpunit/Entries/TableTest.php";
+  }
+  return "tests/phpunit/Forms/BuilderTest.php";
+}
+
+/** Draft tests from uncovered criteria. A person still confirms the assertion and file. */
 export function generateTestsFromScope(spec: Spec): Spec {
   let next = spec;
 
@@ -368,48 +573,114 @@ export function generateTestsFromScope(spec: Spec): Spec {
           ? "acceptance"
           : "integration";
     next = addTestCase(next, {
-      title: `Prove: ${ac.then.slice(0, 72)}`,
+      title: `Prove on FormFlow: ${ac.then.slice(0, 72)}`,
       level: kind,
       expectedResult: ac.then,
       criterionIds: [ac.id],
     });
     const added = next.testCases[next.testCases.length - 1];
     if (added) {
-      next = updateTestCase(next, added.id, { source: "generated" });
-    }
-  }
-
-  for (const item of spec.scope) {
-    const needle = item.trim();
-    if (!needle) continue;
-    const already = next.testCases.some((t) =>
-      t.title.toLowerCase().includes(needle.toLowerCase().slice(0, 40))
-    );
-    if (already) continue;
-    next = addTestCase(next, {
-      title: `Scope: ${needle.slice(0, 72)}`,
-      level: "acceptance",
-      expectedResult: `Behavior in scope is covered: ${needle}`,
-    });
-    const added = next.testCases[next.testCases.length - 1];
-    if (added) {
-      next = updateTestCase(next, added.id, { source: "generated" });
+      next = updateTestCase(next, added.id, {
+        source: "generated",
+        file: defaultTestFile(spec, kind),
+      });
     }
   }
 
   return next;
 }
 
-/** Simple YAML dump for the read-only Monaco tab — not a full serializer. */
+export function executeSpecTests(spec: Spec, commitSha: string): Spec {
+  return {
+    ...spec,
+    commitSha,
+    testCases: spec.testCases.map((test) => ({
+      ...test,
+      commitSha,
+      lastResult: test.lastResult === "fail" ? "fail" : "pass",
+    })),
+  };
+}
+
+export function mustCriteriaUnmet(spec: Spec): SpecAcceptanceCriterion[] {
+  return spec.acceptanceCriteria.filter((ac) => {
+    if (ac.priority !== "must") return false;
+    if (spec.waiver?.criterionIds.includes(ac.id)) return false;
+    const tests = testsForCriterion(spec, ac);
+    if (tests.length === 0) return true;
+    return tests.some((test) => test.lastResult !== "pass");
+  });
+}
+
+export function canMergeSpec(spec: Spec | undefined, article?: KnowledgeArticle): string | null {
+  if (!spec) return "This request has no structured requirements.";
+  const findings = lintSpec(spec, { article });
+  if (!isSpecReady(findings)) return "The governing spec is not lint-clean.";
+  if (!spec.frozenAt) return "The governing spec was not frozen at send.";
+  const unmet = mustCriteriaUnmet(spec);
+  if (unmet.length > 0) {
+    return "Must-have criteria still have failed or unrun tests. Record a named waiver to merge anyway.";
+  }
+  if (
+    spec.basedOnArticleVersion &&
+    article &&
+    spec.basedOnArticleVersion !== article.currentVersion
+  ) {
+    return `The living spec moved from ${spec.basedOnArticleVersion} to ${article.currentVersion}. Rebase before merge.`;
+  }
+  return null;
+}
+
+export const SPEC_SCHEMA_ID = "https://plugin-factory.local/schema/change-spec.json";
+
+export function validateSpecSchema(spec: Spec): SpecLintFinding[] {
+  const findings: SpecLintFinding[] = [];
+  if (!spec.id.trim()) {
+    findings.push({
+      id: "lint-schema-id",
+      code: "schema_invalid",
+      severity: "blocking",
+      message: "The machine copy is missing an id.",
+      suggestion: "Keep a stable spec id.",
+    });
+  }
+  for (const ac of spec.acceptanceCriteria) {
+    if (!ac.id || !ac.given || !ac.when || !ac.then) {
+      findings.push({
+        id: `lint-schema-${ac.id || "ac"}`,
+        code: "schema_invalid",
+        severity: "blocking",
+        message: "A criterion is missing id, given, when, or then.",
+        suggestion: "Fill every given/when/then field.",
+        criterionId: ac.id,
+      });
+    }
+  }
+  return findings;
+}
+
+/** YAML dump that specFromYaml can read back. */
 export function specToYaml(spec: Spec): string {
   const indent = (n: number) => "  ".repeat(n);
   const lines: string[] = [];
+  lines.push(`schema: ${SPEC_SCHEMA_ID}`);
   lines.push(`id: ${spec.id}`);
   lines.push(`title: ${JSON.stringify(spec.title)}`);
   lines.push(`plugin: ${JSON.stringify(spec.plugin)}`);
   lines.push(`status: ${spec.status}`);
+  if (spec.version) lines.push(`version: ${JSON.stringify(spec.version)}`);
   if (spec.basedOnArticleId) {
     lines.push(`based_on_article_id: ${spec.basedOnArticleId}`);
+  }
+  if (spec.basedOnArticleVersion) {
+    lines.push(`based_on_article_version: ${JSON.stringify(spec.basedOnArticleVersion)}`);
+  }
+  if (spec.newCapability) lines.push("new_capability: true");
+  if (spec.resultingSummary) {
+    lines.push(`resulting_summary: ${JSON.stringify(spec.resultingSummary)}`);
+  }
+  if (spec.resultingHowItWorks) {
+    lines.push(`resulting_how_it_works: ${JSON.stringify(spec.resultingHowItWorks)}`);
   }
   lines.push(`intent: ${JSON.stringify(spec.intent)}`);
   lines.push("scope:");
@@ -445,6 +716,8 @@ export function specToYaml(spec: Spec): string {
     }
     lines.push(`${indent(2)}expected: ${JSON.stringify(t.expectedResult)}`);
     lines.push(`${indent(2)}last_result: ${t.lastResult}`);
+    if (t.file) lines.push(`${indent(2)}file: ${JSON.stringify(t.file)}`);
+    if (t.commitSha) lines.push(`${indent(2)}commit_sha: ${JSON.stringify(t.commitSha)}`);
   }
   lines.push("open_questions:");
   for (const q of spec.openQuestions) {
@@ -454,13 +727,166 @@ export function specToYaml(spec: Spec): string {
     lines.push(`${indent(2)}resolved: ${q.resolved}`);
   }
   lines.push(`run_ids: [${spec.runIds.join(", ")}]`);
+  if (spec.supersededCriterionIds?.length) {
+    lines.push("superseded_criterion_ids:");
+    for (const id of spec.supersededCriterionIds) {
+      lines.push(`${indent(1)}- ${id}`);
+    }
+  }
   return lines.join("\n");
+}
+
+function yamlString(value: string): string {
+  try {
+    return JSON.parse(value) as string;
+  } catch {
+    return value.replace(/^"|"$/g, "");
+  }
+}
+
+export function specFromYaml(source: string, fallback: Spec): Spec {
+  const next: Spec = {
+    ...fallback,
+    scope: [],
+    nonGoals: [],
+    contextFiles: [],
+    acceptanceCriteria: [],
+    testCases: [],
+    openQuestions: [],
+    runIds: [],
+  };
+  const lines = source.split("\n");
+  let section: string | null = null;
+  let currentAc: SpecAcceptanceCriterion | null = null;
+  let currentTest: SpecTestCase | null = null;
+  let currentQuestion: SpecOpenQuestion | null = null;
+
+  const flush = () => {
+    if (currentAc) next.acceptanceCriteria.push(currentAc);
+    if (currentTest) next.testCases.push(currentTest);
+    if (currentQuestion) next.openQuestions.push(currentQuestion);
+    currentAc = null;
+    currentTest = null;
+    currentQuestion = null;
+  };
+
+  for (const raw of lines) {
+    const line = raw.replace(/\t/g, "  ");
+    if (!line.trim()) continue;
+    const top = line.match(/^([a-z_]+):\s*(.*)$/);
+    if (top && !line.startsWith(" ")) {
+      flush();
+      const [, key, value] = top;
+      section = value ? null : key;
+      if (key === "id") next.id = value;
+      if (key === "title") next.title = yamlString(value);
+      if (key === "plugin") next.plugin = yamlString(value);
+      if (key === "status") next.status = value as Spec["status"];
+      if (key === "version") next.version = yamlString(value);
+      if (key === "intent") next.intent = yamlString(value);
+      if (key === "based_on_article_id") next.basedOnArticleId = value;
+      if (key === "based_on_article_version") next.basedOnArticleVersion = yamlString(value);
+      if (key === "new_capability") next.newCapability = value === "true";
+      if (key === "resulting_summary") next.resultingSummary = yamlString(value);
+      if (key === "resulting_how_it_works") next.resultingHowItWorks = yamlString(value);
+      if (key === "run_ids") {
+        next.runIds = value.replace(/[[\]]/g, "").split(",").map((item) => item.trim()).filter(Boolean);
+      }
+      continue;
+    }
+    if (section === "scope" && line.includes("- ")) next.scope.push(yamlString(line.split("- ")[1] ?? ""));
+    if (section === "non_goals" && line.includes("- ")) next.nonGoals.push(yamlString(line.split("- ")[1] ?? ""));
+    if (section === "context_files" && line.includes("- ")) {
+      next.contextFiles.push(yamlString(line.split("- ")[1] ?? ""));
+    }
+    if (section === "superseded_criterion_ids" && line.includes("- ")) {
+      next.supersededCriterionIds = [...(next.supersededCriterionIds ?? []), line.split("- ")[1]?.trim() ?? ""];
+    }
+    if (section === "acceptance_criteria") {
+      const idMatch = line.match(/^\s+- id:\s*(.*)$/);
+      if (idMatch) {
+        flush();
+        currentAc = {
+          id: idMatch[1]!.trim(),
+          given: "",
+          when: "",
+          then: "",
+          category: "happy_path",
+          priority: "must",
+          testCaseIds: [],
+        };
+        continue;
+      }
+      if (!currentAc) continue;
+      if (line.includes("category:")) currentAc.category = line.split(":")[1]!.trim() as SpecAcceptanceCriterion["category"];
+      if (line.includes("priority:")) currentAc.priority = line.split(":")[1]!.trim() as SpecAcceptanceCriterion["priority"];
+      if (line.includes("given:")) currentAc.given = yamlString(line.split("given:")[1]!.trim());
+      if (line.includes("when:")) currentAc.when = yamlString(line.split("when:")[1]!.trim());
+      if (line.includes("then:")) currentAc.then = yamlString(line.split("then:")[1]!.trim());
+      if (line.includes("test_cases:")) {
+        currentAc.testCaseIds = line
+          .split("[")[1]
+          ?.replace("]", "")
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean) ?? [];
+      }
+    }
+    if (section === "test_cases") {
+      const idMatch = line.match(/^\s+- id:\s*(.*)$/);
+      if (idMatch) {
+        flush();
+        currentTest = {
+          id: idMatch[1]!.trim(),
+          title: "",
+          level: "unit",
+          expectedResult: "",
+          lastResult: "not_run",
+        };
+        continue;
+      }
+      if (!currentTest) continue;
+      if (line.includes("title:")) currentTest.title = yamlString(line.split("title:")[1]!.trim());
+      if (line.includes("level:")) currentTest.level = line.split("level:")[1]!.trim() as SpecTestLevel;
+      if (line.includes("expected:")) currentTest.expectedResult = yamlString(line.split("expected:")[1]!.trim());
+      if (line.includes("last_result:")) currentTest.lastResult = line.split("last_result:")[1]!.trim() as SpecTestCase["lastResult"];
+      if (line.includes("file:")) currentTest.file = yamlString(line.split("file:")[1]!.trim());
+    }
+    if (section === "open_questions") {
+      const idMatch = line.match(/^\s+- id:\s*(.*)$/);
+      if (idMatch) {
+        flush();
+        currentQuestion = {
+          id: idMatch[1]!.trim(),
+          question: "",
+          assumption: "",
+          resolved: false,
+        };
+        continue;
+      }
+      if (!currentQuestion) continue;
+      if (line.includes("question:")) currentQuestion.question = yamlString(line.split("question:")[1]!.trim());
+      if (line.includes("assumption:")) currentQuestion.assumption = yamlString(line.split("assumption:")[1]!.trim());
+      if (line.includes("resolved:")) currentQuestion.resolved = line.includes("true");
+    }
+  }
+  flush();
+  if (next.scope.length === 0) next.scope = fallback.scope;
+  return next;
 }
 
 export function specFromIntake(
   run: Pick<
     Run,
-    "id" | "title" | "plugin" | "spec" | "specFields" | "createdAt" | "basedOnArticleId"
+    | "id"
+    | "title"
+    | "plugin"
+    | "spec"
+    | "specFields"
+    | "createdAt"
+    | "basedOnArticleId"
+    | "basedOnArticleVersion"
+    | "livingMatchConfirmed"
   >,
   specId: string
 ): Spec {
@@ -492,6 +918,12 @@ export function specFromIntake(
     openQuestions: [],
     runIds: [run.id],
     basedOnArticleId: run.basedOnArticleId,
+    basedOnArticleVersion: run.basedOnArticleVersion,
+    livingMatchConfirmed: Boolean(run.basedOnArticleId || run.livingMatchConfirmed),
+    newCapability: !run.basedOnArticleId,
+    version: "1",
+    resultingSummary: fields.whatTheyExpect || run.spec,
+    resultingHowItWorks: fields.whatTheyExpect || run.spec,
     createdAt: now,
     updatedAt: now,
   };

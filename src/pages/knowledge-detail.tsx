@@ -1,19 +1,23 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "@/components/atoms/link";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { ArrowLeft, History, Library, PenLine, ScrollText } from "lucide-react";
 import { toast } from "sonner";
 import { PageTemplate } from "@/components/templates/page-layout";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { EmptyMissingArt } from "@/components/atoms/illustrations";
 import { Button } from "@/components/atoms/ui/button";
+import { Input } from "@/components/atoms/ui/input";
+import { Textarea } from "@/components/atoms/ui/textarea";
 import { MonacoDiff } from "@/components/atoms/monaco-diff";
 import { SegmentPanel, SegmentTabs } from "@/components/molecules/segment-tabs";
 import { RelativeTime } from "@/components/atoms/relative-time";
 import { KnowledgeSnapshotView } from "@/components/organisms/knowledge-snapshot";
 import { KnowledgeStatusBadge } from "@/components/molecules/knowledge-badge";
 import { useRuns } from "@/providers/runs-provider";
-import { knowledgeAreaLabel, snapshotToMarkdown } from "@/lib/knowledge";
+import { useFactory } from "@/providers/factory-provider";
+import { knowledgeAreaLabel, livingSpecIsStale, snapshotToMarkdown } from "@/lib/knowledge";
+import { livingSpecYamlName } from "@/lib/session-store";
 import { formatDate } from "@/lib/format";
 import { useTabParam } from "@/hooks/use-tab-param";
 import { cn } from "@/lib/utils";
@@ -22,30 +26,36 @@ const detailTabs = ["learn", "history", "requests"] as const;
 type DetailTab = (typeof detailTabs)[number];
 
 function KnowledgeDetail({ id }: { id: string }) {
-  const { getKnowledge, getKnowledgeArticle, startChangeFromArticle } = useRuns();
+  const { getKnowledge, getKnowledgeArticle, startChangeFromArticle, confirmKnowledge, promoteDecision } = useRuns();
+  const { can, recordAudit, currentUser } = useFactory();
   const navigate = useNavigate();
-  const catalog = getKnowledge();
   const article = getKnowledgeArticle(id);
+  const catalog = getKnowledge(article?.pluginId ?? "formflow");
   const [tab, setTab] = useTabParam(detailTabs, "learn");
-  const [searchParams] = useSearchParams();
-  const fromRequest = searchParams.get("from");
-  const versions = useMemo(() => article?.versions ?? [], [article]);
+  const versions = article?.versions ?? [];
   const [selectedVersion, setSelectedVersion] = useState(
     () => versions.at(-1)?.version ?? article?.currentVersion ?? ""
   );
+  const [decisionQuestion, setDecisionQuestion] = useState(
+    id === "kb-entry-lookup" ? "Public lookup authorization" : ""
+  );
+  const [decisionText, setDecisionText] = useState(
+    id === "kb-entry-lookup"
+      ? "Public form lookups stay logged-out, and the query stays prepared."
+      : ""
+  );
 
   const selected = versions.find((item) => item.version === selectedVersion) ?? versions.at(-1);
-  const previous = useMemo(() => {
+  const previous = (() => {
     if (!selected) return undefined;
     const index = versions.findIndex((item) => item.version === selected.version);
     return index > 0 ? versions[index - 1] : undefined;
-  }, [selected, versions]);
+  })();
 
   const relatedRequests = catalog.requestSpecs.filter((item) => item.articleId === id);
+  const unpublishedRequests = relatedRequests.filter((item) => item.phase !== "published");
+  const publishedRequests = relatedRequests.filter((item) => item.phase === "published");
   const openDraft = relatedRequests.find((item) => item.phase === "draft");
-  const focusedChange =
-    relatedRequests.find((item) => item.requestId === fromRequest) ??
-    relatedRequests.find((item) => item.phase !== "published");
 
   function writeNewSpec() {
     if (!article) return;
@@ -63,10 +73,10 @@ function KnowledgeDetail({ id }: { id: string }) {
         <EmptyState
           illustration={<EmptyMissingArt />}
           title="Spec not found"
-          description="That knowledge article is not in the current FormFlow catalog."
+          description="That current spec is not in this FormFlow catalog."
           action={
             <Button variant="outline" nativeButton={false} render={<Link href="/knowledge" />}>
-              Back to knowledge
+              Back to current specs
             </Button>
           }
         />
@@ -85,7 +95,7 @@ function KnowledgeDetail({ id }: { id: string }) {
           render={<Link href="/knowledge" />}
         >
           <ArrowLeft className="size-3.5" aria-hidden="true" />
-          Knowledge
+          Current specs
         </Button>
 
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -103,13 +113,26 @@ function KnowledgeDetail({ id }: { id: string }) {
               {article.summary}
             </p>
             <p className="text-xs text-muted-foreground">
-              Updated <RelativeTime iso={article.updatedAt} />
+              Owner {article.owner} · Reviewers {article.reviewers.join(", ")} · Confirmed{" "}
+              <RelativeTime iso={article.lastConfirmedAt} />
+              {livingSpecIsStale(article, new Date().toISOString()) ? " · Needs confirm" : ""}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={writeNewSpec}>
+            <Button onClick={writeNewSpec} disabled={!can("edit_spec")}>
               <PenLine className="size-3.5" aria-hidden="true" />
               Write a new spec
+            </Button>
+            <Button
+              variant="outline"
+              disabled={!can("publish_knowledge")}
+              onClick={() => {
+                confirmKnowledge(article.id);
+                recordAudit("Confirmed current spec", article.id, `${article.title} ${article.currentVersion}`);
+                toast.success("Current spec confirmed");
+              }}
+            >
+              Confirm current
             </Button>
             <Button
               variant="outline"
@@ -122,74 +145,102 @@ function KnowledgeDetail({ id }: { id: string }) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
-          <p className="font-medium">Change this spec</p>
-          <p className="mt-1 text-muted-foreground">
-            Write a new request spec against the current behavior, then run it through the factory. Merge publishes the next version of this living spec.
-          </p>
-          {openDraft ? (
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                nativeButton={false}
-                render={<Link href={`/requests/${openDraft.runId}?tab=requirements`} />}
-              >
-                Continue draft “{openDraft.title}”
-              </Button>
-            </div>
-          ) : null}
-        </div>
-
-        {focusedChange && focusedChange.phase !== "published" ? (
-          <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm">
-            <p className="font-medium">Proposed change from a request</p>
-            <p className="mt-1 text-muted-foreground">
-              “{focusedChange.title}” is a proposed change. Merge publishes it as the next version.
+        {unpublishedRequests.length > 0 ? (
+          <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
+            <p className="font-medium">
+              {unpublishedRequests.length === 1
+                ? "1 unpublished change"
+                : `${unpublishedRequests.length} unpublished changes`}
             </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/requests/${focusedChange.runId}?tab=requirements`} />}>
-                Open the request
-              </Button>
-            </div>
+            <p className="mt-1 text-muted-foreground">
+              Current behavior stays in place until merge publishes the next version.
+            </p>
+            <ul className="mt-2 space-y-1">
+              {unpublishedRequests.map((item) => (
+                  <li key={item.requestId} className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/requests/${item.runId}?tab=requirements`}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {item.title}
+                    </Link>
+                    <KnowledgeStatusBadge status={item.phase} />
+                  </li>
+                ))}
+            </ul>
+            {openDraft ? (
+              <div className="mt-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-auto max-w-full whitespace-normal py-1.5 text-left"
+                  nativeButton={false}
+                  render={<Link href={`/requests/${openDraft.runId}?tab=requirements`} />}
+                >
+                  Continue draft “{openDraft.title}”
+                </Button>
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Write a new spec or describe a change to propose the next version of this current behavior.
+          </p>
+        )}
 
         <SegmentTabs
           value={tab}
           onValueChange={(next) => setTab(next as DetailTab)}
           items={[
-            { value: "learn", label: "Learn", icon: <Library className="size-3.5" aria-hidden="true" /> },
+            { value: "learn", label: "How it works", icon: <Library className="size-3.5" aria-hidden="true" /> },
             { value: "history", label: "History", count: versions.length, icon: <History className="size-3.5" aria-hidden="true" /> },
-            { value: "requests", label: "From requests", count: relatedRequests.length },
+            { value: "requests", label: "Proposed changes", count: unpublishedRequests.length },
           ]}
         >
           <SegmentPanel value="learn" className="space-y-4">
-            <div className="grid gap-3 md:grid-cols-3">
+            <KnowledgeSnapshotView snapshot={article.snapshot} />
+            <p className="font-mono text-xs text-muted-foreground">
+              {livingSpecYamlName(article.id, article.currentVersion, article.pluginId)}
+            </p>
+            {can("publish_knowledge") ? (
               <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
-                <p className="text-xs text-muted-foreground">Area owner</p>
-                <p className="mt-1 font-medium">{knowledgeAreaLabel[article.area]} team</p>
-              </div>
-              <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
-                <p className="text-xs text-muted-foreground">Files the factory should read</p>
-                <p className="mt-1 font-medium">{article.snapshot.contextFiles.length || 1} files</p>
-              </div>
-              <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
-                <p className="text-xs text-muted-foreground">Related requests</p>
-                <p className="mt-1 font-medium">{relatedRequests.length}</p>
-              </div>
-            </div>
-            {article.snapshot.contextFiles.length > 0 ? (
-              <div className="rounded-xl border border-border bg-card px-4 py-3">
-                <p className="text-sm font-medium">Code context</p>
-                <ul className="mt-2 space-y-1 font-mono text-xs text-muted-foreground">
-                  {article.snapshot.contextFiles.map((file) => (
-                    <li key={file}>{file}</li>
-                  ))}
-                </ul>
+                <p className="font-medium">Record a decision on this current spec</p>
+                <p className="mt-1 text-muted-foreground">
+                  Use this when a review or incident settles product behavior without a code merge.
+                </p>
+                <div className="mt-3 space-y-2">
+                  <Input
+                    value={decisionQuestion}
+                    onChange={(event) => setDecisionQuestion(event.target.value)}
+                    placeholder="Question this decision settles"
+                    aria-label="Decision question"
+                  />
+                  <Textarea
+                    value={decisionText}
+                    onChange={(event) => setDecisionText(event.target.value)}
+                    rows={3}
+                    placeholder="The behavior this current spec should now record"
+                    aria-label="Decision"
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!decisionQuestion.trim() || !decisionText.trim()}
+                    onClick={() => {
+                      promoteDecision(article.id, decisionQuestion.trim(), decisionText.trim());
+                      recordAudit(
+                        "Promoted decision",
+                        article.id,
+                        `${currentUser.name} recorded a living-spec decision`
+                      );
+                      toast.success("Decision recorded on the current spec");
+                    }}
+                  >
+                    Record decision
+                  </Button>
+                </div>
               </div>
             ) : null}
-            <KnowledgeSnapshotView snapshot={article.snapshot} />
           </SegmentPanel>
 
           <SegmentPanel value="history" className="space-y-4">
@@ -264,50 +315,84 @@ function KnowledgeDetail({ id }: { id: string }) {
             )}
           </SegmentPanel>
 
-          <SegmentPanel value="requests" className="space-y-3">
+          <SegmentPanel value="requests" className="space-y-6">
             {relatedRequests.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No factory requests have changed this spec yet.
+                No requests have proposed a change to this current spec yet.
               </p>
             ) : (
-              <ul className="space-y-2">
-                {relatedRequests.map((item) => (
-                  <li key={item.requestId} className="surface-card px-4 py-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-sm font-semibold">{item.title}</h2>
-                      <KnowledgeStatusBadge status={item.phase} />
-                    </div>
-                    <p className="mt-1 text-sm text-muted-foreground">{item.snapshot.summary}</p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        nativeButton={false}
-                        render={<Link href={`/requests/${item.runId}?tab=requirements`} />}
-                      >
-                        Open request
-                      </Button>
-                      {item.publishedVersion ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setSelectedVersion(item.publishedVersion!);
-                            setTab("history");
-                          }}
-                        >
-                          View version {item.publishedVersion}
-                        </Button>
-                      ) : null}
-                    </div>
-                    {item.phase !== "published" ? (
-                      <div className="mt-4 border-t border-border/70 pt-4">
-                        <KnowledgeSnapshotView snapshot={item.snapshot} />
-                      </div>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
+              <>
+                {unpublishedRequests.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No unpublished changes. Current behavior stays as this spec describes it.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {unpublishedRequests.map((item) => (
+                      <li key={item.requestId} className="surface-card px-4 py-4">
+                        <p className="text-xs text-muted-foreground">Changes this spec</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <h2 className="text-sm font-semibold">{item.title}</h2>
+                          <KnowledgeStatusBadge status={item.phase} />
+                        </div>
+                        <p className="mt-1 text-sm text-muted-foreground">{item.snapshot.summary}</p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            nativeButton={false}
+                            render={<Link href={`/requests/${item.runId}?tab=requirements`} />}
+                          >
+                            Open request
+                          </Button>
+                        </div>
+                        <div className="mt-4 border-t border-border/70 pt-4">
+                          <KnowledgeSnapshotView snapshot={item.snapshot} />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {publishedRequests.length > 0 ? (
+                  <section className="space-y-2">
+                    <h2 className="text-sm font-semibold">Already published</h2>
+                    <ul className="space-y-2">
+                      {publishedRequests.map((item) => (
+                        <li key={item.requestId} className="surface-card px-4 py-4">
+                          <p className="text-xs text-muted-foreground">Published onto this spec</p>
+                          <div className="mt-1 flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-semibold">{item.title}</h3>
+                            <KnowledgeStatusBadge status={item.phase} />
+                          </div>
+                          <p className="mt-1 text-sm text-muted-foreground">{item.snapshot.summary}</p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              nativeButton={false}
+                              render={<Link href={`/requests/${item.runId}?tab=requirements`} />}
+                            >
+                              Open request
+                            </Button>
+                            {item.publishedVersion ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  setSelectedVersion(item.publishedVersion!);
+                                  setTab("history");
+                                }}
+                              >
+                                View version {item.publishedVersion}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+              </>
             )}
           </SegmentPanel>
         </SegmentTabs>

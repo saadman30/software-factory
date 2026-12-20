@@ -8,6 +8,7 @@ import {
   findKnowledgeArticle,
   findRequestSpec,
   intakeFieldsFromArticle,
+  groupRequestSpecsByArticle,
   knowledgeSummary,
   matchArticleId,
   searchKnowledge,
@@ -60,14 +61,42 @@ describe("knowledge catalog", () => {
     expect(email?.snapshot.howItWorks).not.toMatch(/Time zone: Europe\/Berlin/);
   });
 
+  it("gives every living spec a regression contract", () => {
+    const current = catalog.articles.filter((article) => article.status === "current");
+    expect(current.every((article) => article.snapshot.testCases.length > 0)).toBe(true);
+    expect(current.every((article) => article.snapshot.acceptanceCriteria.some((ac) => ac.category === "security"))).toBe(
+      true
+    );
+    expect(current.every((article) => article.owner && article.lastConfirmedAt)).toBe(true);
+    expect(current.every((article) => !/does not yet|proposed change|still in review/i.test(article.howItWorks))).toBe(
+      true
+    );
+  });
+
+  it("attaches a structured spec to every factory request", () => {
+    const requestIds = new Set(getRuns().map((run) => run.requestId ?? run.id));
+    expect(catalog.requestSpecs.length).toBe(requestIds.size);
+    expect(catalog.requestSpecs.every((item) => Boolean(item.specId))).toBe(true);
+  });
+
   it("summarizes and searches the catalog", () => {
     const summary = knowledgeSummary(catalog);
     expect(summary.current).toBeGreaterThan(0);
+    expect(summary.unpublished).toBe(summary.proposed + summary.drafts);
     expect(summary.publishedFromRequests).toBeGreaterThanOrEqual(2);
+    const grouped = groupRequestSpecsByArticle(
+      catalog.requestSpecs.filter((item) => item.phase !== "published"),
+      catalog.articles
+    );
+    expect(grouped.some((group) => group.title === "Entries table" && group.specs.length > 0)).toBe(true);
 
     const hits = searchKnowledge(catalog, "license");
     expect(hits.articles.some((article) => article.id === "kb-license")).toBe(true);
     expect(hits.requestSpecs.some((item) => item.requestId === "run-002")).toBe(true);
+
+    const glossaryHits = searchKnowledge(catalog, "nonce");
+    expect(glossaryHits.glossary.some((term) => term.term === "Nonce")).toBe(true);
+    expect(knowledgeSummary(catalog).drafts).toBeGreaterThan(0);
   });
 });
 
@@ -94,13 +123,17 @@ describe("knowledge helpers", () => {
     expect(email?.versions.at(-1)?.requestId).toBe("run-001");
     expect(findRequestSpec(next, "run-001")?.phase).toBe("published");
     expect(email?.proposedChanges.some((change) => change.requestId === "run-001")).toBe(false);
+    expect(email?.snapshot.howItWorks).toMatch(/site time zone/i);
+    expect(email?.snapshot.howItWorks).not.toMatch(/After “/);
+    expect(email?.snapshot.acceptanceCriteria.length).toBeLessThan(6);
+    expect(email?.snapshot.testCases.length).toBeGreaterThan(0);
   });
 
   it("turns a spec into a readable snapshot", () => {
     const spec = getSpecs()[0];
     const snapshot = snapshotFromSpec(spec);
     expect(snapshot.title).toBe(spec.title);
-    expect(snapshotToMarkdown(snapshot)).toContain(spec.intent);
+    expect(snapshotToMarkdown(snapshot)).toContain(spec.resultingSummary ?? spec.intent);
   });
 });
 

@@ -60,6 +60,7 @@ function RunDetail({ id }: { id: string }) {
     getKnowledgeForRequest,
     getKnowledgeArticle,
     ensureSpecForRun,
+    mergeBlockReason,
     sendToFactory,
     rerunRequest,
     resumeRun,
@@ -124,11 +125,14 @@ function RunDetail({ id }: { id: string }) {
     run.stages.find((stage) => stage.key === "generate")?.status ?? "pending"
   );
   const decisionReady = run.status !== "needs_human" || Boolean(decisions[run.id] || run.reviewerFeedback);
+  const specMergeBlock = mergeBlockReason(run.id);
   const canMerge =
     can("merge") &&
+    can("publish_knowledge") &&
     !factoryStopped &&
     run.status !== "failed" &&
     decisionReady &&
+    !specMergeBlock &&
     (riskForRun(run) !== "high" || can("merge_high_risk"));
   const watching = watchedIds.includes(requestIdFor(run));
 
@@ -273,8 +277,13 @@ function RunDetail({ id }: { id: string }) {
                 <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
                   <p className="font-medium">
                     {knowledgeSpec.phase === "published"
-                      ? "Published to Knowledge"
-                      : "Based on a living spec"}
+                      ? `Published onto ${livingSpec?.title ?? "the current spec"}`
+                      : `Changes ${livingSpec?.title ?? "a current spec"}`}
+                  </p>
+                  <p className="mt-1 text-muted-foreground">
+                    {knowledgeSpec.phase === "published"
+                      ? "This request is now part of current product behavior."
+                      : "Current behavior stays in place until this request is merged."}
                   </p>
                   <Button
                     size="sm"
@@ -294,7 +303,7 @@ function RunDetail({ id }: { id: string }) {
               ) : (
                 <div className="space-y-3 rounded-xl border border-border bg-card px-4 py-6">
                   <p className="text-sm text-muted-foreground">
-                    This request still uses the original description.
+                    This request needs a structured, lint-clean spec before the factory can plan.
                   </p>
                   <Button onClick={() => ensureSpecForRun(run.id)}>Write requirements</Button>
                 </div>

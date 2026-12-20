@@ -68,6 +68,7 @@ export function KnowledgeSnapshotView({ snapshot }: { snapshot: KnowledgeSnapsho
                 </p>
                 <p className="mt-1.5 text-xs text-muted-foreground">
                   {ac.category.replace("_", " ")} · {ac.priority}
+                  {ac.testCaseIds?.length ? ` · tests ${ac.testCaseIds.join(", ")}` : ""}
                 </p>
               </li>
             ))}
@@ -83,6 +84,9 @@ export function KnowledgeSnapshotView({ snapshot }: { snapshot: KnowledgeSnapsho
               <li key={test.id} className="px-4 py-3">
                 <p className="text-sm font-medium">{test.title}</p>
                 <p className="mt-0.5 text-sm text-muted-foreground">{test.expectedResult}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {[test.level, test.lastResult, test.file].filter(Boolean).join(" · ")}
+                </p>
               </li>
             ))}
           </ul>

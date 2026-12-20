@@ -46,6 +46,7 @@ import {
 } from "./requests";
 import { shiftDates } from "./clock";
 import { buildKnowledge, findKnowledgeArticle, findRequestSpec } from "./knowledge";
+import { hydrateRuns, hydrateSpecs } from "./hydrate";
 import { buildTrace, buildTraces, findTrace } from "./trace";
 import type {
   Incident,
@@ -76,26 +77,29 @@ export function getPlugin(): Plugin {
   return PLUGIN;
 }
 
+const HYDRATED_SPECS = hydrateSpecs(SPECS);
+const HYDRATED_RUNS = hydrateRuns(RUNS, HYDRATED_SPECS);
+
 export function getRuns(): Run[] {
-  return RUNS;
+  return HYDRATED_RUNS;
 }
 
 export function getRun(id: string): Run | undefined {
-  return RUNS.find((run) => run.id === id);
+  return HYDRATED_RUNS.find((run) => run.id === id);
 }
 
 export function getSpecs(): Spec[] {
-  return SPECS;
+  return HYDRATED_SPECS;
 }
 
 export function getSpec(id: string): Spec | undefined {
-  return SPECS.find((spec) => spec.id === id);
+  return HYDRATED_SPECS.find((spec) => spec.id === id);
 }
 
 export function getSpecForRun(runId: string): Spec | undefined {
   const run = getRun(runId);
   if (run?.specId) return getSpec(run.specId);
-  return SPECS.find((spec) => spec.runIds.includes(runId));
+  return HYDRATED_SPECS.find((spec) => spec.runIds.includes(runId));
 }
 
 export function getRunForSpec(specId: string): Run | undefined {
@@ -106,15 +110,15 @@ export function getRunForSpec(specId: string): Run | undefined {
         .filter((run): run is Run => Boolean(run))
     : [];
   if (linked.length > 0) return latestRun(linked);
-  return latestRun(RUNS.filter((run) => run.specId === specId));
+  return latestRun(HYDRATED_RUNS.filter((run) => run.specId === specId));
 }
 
 export function getRunsForRequest(requestId: string): Run[] {
-  return runsForRequest(RUNS, requestId);
+  return runsForRequest(HYDRATED_RUNS, requestId);
 }
 
 export function getRequestGroups() {
-  return groupRequests(RUNS);
+  return groupRequests(HYDRATED_RUNS);
 }
 
 export function getRequestIdForRun(runId: string): string | undefined {
@@ -151,7 +155,7 @@ export function getAppVersions() {
 }
 
 export function getTraces(): Trace[] {
-  return buildTraces(RUNS);
+  return buildTraces(HYDRATED_RUNS);
 }
 
 export function getTrace(id: string): Trace | undefined {
@@ -161,11 +165,11 @@ export function getTrace(id: string): Trace | undefined {
 export function getTraceForRun(runId: string): Trace | undefined {
   const run = getRun(runId);
   if (!run) return undefined;
-  return buildTrace(run, { siblingRuns: runsForRequest(RUNS, requestIdFor(run)) });
+  return buildTrace(run, { siblingRuns: runsForRequest(HYDRATED_RUNS, requestIdFor(run)) });
 }
 
 export function getKnowledge(): KnowledgeCatalog {
-  return buildKnowledge(RUNS, SPECS);
+  return buildKnowledge(HYDRATED_RUNS, HYDRATED_SPECS);
 }
 
 export function getKnowledgeArticle(id: string): KnowledgeArticle | undefined {
@@ -227,7 +231,7 @@ export function getCostPolicy(): CostPolicy {
 export function getRunOps(runId: string): RunOps | undefined {
   const run = getRun(runId);
   if (!run) return undefined;
-  return buildRunOps(run, runsForRequest(RUNS, requestIdFor(run)), RUNS);
+  return buildRunOps(run, runsForRequest(HYDRATED_RUNS, requestIdFor(run)), HYDRATED_RUNS);
 }
 
 export function getRulesPackSummary() {

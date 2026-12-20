@@ -40,7 +40,7 @@ export function CommandPalette({
       { id: "queue", label: "Queue", hint: "Factory line", href: paths.queue },
       { id: "incoming", label: "Incoming", hint: "Untriaged signals", href: paths.incoming },
       { id: "new", label: "New request", hint: "Intake", href: paths.newRequest },
-      { id: "knowledge", label: "Knowledge", hint: "Spec catalog", href: paths.knowledge },
+      { id: "knowledge", label: "Current specs", hint: "How FormFlow works today", href: paths.knowledge },
       { id: "releases", label: "Releases", hint: "Ship", href: paths.releases },
       { id: "rules", label: "Safety rules", hint: "Setup", href: paths.rules },
       { id: "evals", label: "Evals", hint: "Setup", href: paths.evals },
@@ -61,7 +61,7 @@ export function CommandPalette({
       items.push({
         id: article.id,
         label: article.title,
-        hint: "Knowledge spec",
+        hint: "Current spec",
         href: paths.knowledgeArticle(article.id),
       });
     }

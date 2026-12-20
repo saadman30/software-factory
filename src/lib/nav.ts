@@ -48,8 +48,8 @@ export const primaryNav: NavItem[] = [
   },
   {
     href: "/knowledge",
-    label: "Knowledge",
-    description: "FormFlow spec catalog",
+    label: "Current specs",
+    description: "How FormFlow works today",
     icon: Library,
   },
   {

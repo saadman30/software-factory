@@ -29,7 +29,7 @@ export function PluginScope({
     >
       <EmptyState
         title={`${plugin.name} is not on the live line yet`}
-        description="Switch back to FormFlow to operate requests, knowledge, rules, and releases. Other plugins stay in the catalog until their specs are ready."
+        description="Switch back to FormFlow to operate requests, rules, and releases. Open Current specs to read this plugin’s product behavior."
         action={
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setSelectedPluginId("formflow")}>Switch to FormFlow</Button>

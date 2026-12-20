@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -9,14 +10,22 @@ import {
 import { shiftDates } from "@/lib/clock";
 import { getPlugin, getRuns, getSpecs } from "@/lib/data";
 import { latestRun, requestIdFor, runsForRequest } from "@/lib/requests";
-import { isSpecReady, lintSpec, specFromIntake } from "@/lib/spec";
+import {
+  canMergeSpec,
+  executeSpecTests,
+  isSpecReady,
+  lintSpec,
+  specFromIntake,
+} from "@/lib/spec";
 import {
   buildKnowledge,
   changeSpecFromArticle,
   findKnowledgeArticle,
   findRequestSpec,
   specFieldsFromArticle,
+  type KnowledgeOverlay,
 } from "@/lib/knowledge";
+import { readFactorySession, writeFactorySession } from "@/lib/session-store";
 import { buildTrace, buildTraces, findTrace, hasFactoryRun } from "@/lib/trace";
 import type {
   KnowledgeArticle,
@@ -37,6 +46,8 @@ interface NewRunInput {
   spec: string;
   specFields: SpecFields;
   basedOnArticleId?: string;
+  newCapability?: boolean;
+  livingMatchConfirmed?: boolean;
 }
 
 interface RunsContextValue {
@@ -50,8 +61,8 @@ interface RunsContextValue {
   getTraces: () => Trace[];
   getTrace: (id: string) => Trace | undefined;
   getTraceForRun: (runId: string) => Trace | undefined;
-  getKnowledge: () => KnowledgeCatalog;
-  getKnowledgeArticle: (id: string) => KnowledgeArticle | undefined;
+  getKnowledge: (pluginId?: string) => KnowledgeCatalog;
+  getKnowledgeArticle: (id: string, pluginId?: string) => KnowledgeArticle | undefined;
   getKnowledgeForRequest: (requestId: string) => KnowledgeRequestSpec | undefined;
   addRun: (input: NewRunInput) => Run;
   addDraftFromSpec: (spec: Spec, requester?: Run["requester"]) => Run;
@@ -59,6 +70,15 @@ interface RunsContextValue {
   ensureSpecForRun: (runId: string) => Spec | undefined;
   updateSpec: (spec: Spec) => void;
   sendToFactory: (runId: string) => void;
+  reviseSpec: (runId: string) => void;
+  confirmLivingMatch: (runId: string, articleId?: string, newCapability?: boolean) => void;
+  confirmKnowledge: (articleId: string) => void;
+  promoteDecision: (articleId: string, question: string, decision: string) => void;
+  resolveDrift: (findingId: string, status: "fix_code" | "fix_spec" | "accepted") => void;
+  recordWaiver: (specId: string, reason: string, namedBy: string) => void;
+  rebaseSpec: (specId: string) => void;
+  runSpecTests: (specId: string, commitSha: string) => void;
+  mergeBlockReason: (runId: string) => string | null;
   rerunRequest: (
     runId: string,
     options?: { fromStage?: StageKey; promptVersion?: string; rulesVersion?: string }
@@ -247,8 +267,16 @@ function specFieldsFromSpec(spec: Spec, article?: KnowledgeArticle): SpecFields 
 }
 
 export function RunsProvider({ children }: { children: ReactNode }) {
-  const [runs, setRuns] = useState<Run[]>(() => shiftDates(getRuns()));
-  const [specs, setSpecs] = useState<Spec[]>(() => shiftDates(getSpecs()));
+  const saved = typeof window === "undefined" ? null : readFactorySession();
+  const [runs, setRuns] = useState<Run[]>(() => saved?.runs ?? shiftDates(getRuns()));
+  const [specs, setSpecs] = useState<Spec[]>(() => saved?.specs ?? shiftDates(getSpecs()));
+  const [knowledgeOverlay, setKnowledgeOverlay] = useState<KnowledgeOverlay>(
+    () => saved?.knowledge ?? {}
+  );
+
+  useEffect(() => {
+    writeFactorySession({ runs, specs, knowledge: knowledgeOverlay });
+  }, [runs, specs, knowledgeOverlay]);
 
   const getRunById = useCallback(
     (id: string) => runs.find((r) => r.id === id),
@@ -314,16 +342,32 @@ export function RunsProvider({ children }: { children: ReactNode }) {
     [runs]
   );
 
-  const getKnowledge = useCallback(() => buildKnowledge(runs, specs), [runs, specs]);
+  const getKnowledge = useCallback(
+    (pluginId = "formflow") =>
+      buildKnowledge(runs, specs, { pluginId, overlays: knowledgeOverlay }),
+    [runs, specs, knowledgeOverlay]
+  );
 
   const getKnowledgeArticle = useCallback(
-    (id: string) => findKnowledgeArticle(buildKnowledge(runs, specs), id),
-    [runs, specs]
+    (id: string, pluginId?: string) => {
+      if (pluginId) {
+        return findKnowledgeArticle(
+          buildKnowledge(runs, specs, { pluginId, overlays: knowledgeOverlay }),
+          id
+        );
+      }
+      return (
+        findKnowledgeArticle(buildKnowledge(runs, specs, { pluginId: "formflow", overlays: knowledgeOverlay }), id) ??
+        findKnowledgeArticle(buildKnowledge(runs, specs, { pluginId: "mailflow", overlays: knowledgeOverlay }), id)
+      );
+    },
+    [runs, specs, knowledgeOverlay]
   );
 
   const getKnowledgeForRequest = useCallback(
-    (requestId: string) => findRequestSpec(buildKnowledge(runs, specs), requestId),
-    [runs, specs]
+    (requestId: string) =>
+      findRequestSpec(buildKnowledge(runs, specs, { overlays: knowledgeOverlay }), requestId),
+    [runs, specs, knowledgeOverlay]
   );
 
   const addRun = useCallback(
@@ -344,11 +388,11 @@ export function RunsProvider({ children }: { children: ReactNode }) {
           name: input.requesterName ?? roleNames[input.requesterRole],
           role: input.requesterRole,
         },
-        status: "clarifying",
-        currentStage: "clarify",
+        status: "draft",
+        currentStage: "intake",
         repairAttempts: 0,
-        costUsd: 0.18,
-        durationSec: 30,
+        costUsd: 0,
+        durationSec: 0,
         promptVersion: "1.3",
         rulesVersion: "0.4",
         model: "claude-sonnet-4",
@@ -357,16 +401,23 @@ export function RunsProvider({ children }: { children: ReactNode }) {
         specFields: input.specFields,
         specId,
         basedOnArticleId: article?.id ?? input.basedOnArticleId,
-        stages: buildClarifyThread(input.spec),
+        basedOnArticleVersion: article?.currentVersion,
+        livingMatchConfirmed: Boolean(article?.id || input.livingMatchConfirmed || input.newCapability),
+        stages: emptyStages(),
       };
 
       const spec = specFromIntake(run, specId);
-      spec.status = "in_progress";
+      spec.status = "draft";
+      spec.newCapability = Boolean(input.newCapability) && !article;
+      spec.livingMatchConfirmed = Boolean(article || input.livingMatchConfirmed || input.newCapability);
       if (article) {
         spec.basedOnArticleId = article.id;
+        spec.basedOnArticleVersion = article.currentVersion;
         spec.scope = spec.scope.length > 0 ? spec.scope : [...article.snapshot.scope];
         spec.nonGoals = [...article.snapshot.nonGoals];
         spec.contextFiles = [...article.snapshot.contextFiles];
+        spec.resultingHowItWorks = article.snapshot.howItWorks;
+        spec.resultingSummary = article.summary;
       }
 
       setRuns((prev) => [run, ...prev]);
@@ -449,50 +500,67 @@ export function RunsProvider({ children }: { children: ReactNode }) {
   );
 
   const updateSpec = useCallback((next: Spec) => {
-    const ready = isSpecReady(lintSpec(next));
+    if (next.frozenAt) return;
+    const article = next.basedOnArticleId
+      ? findKnowledgeArticle(buildKnowledge(runs, specs, { overlays: knowledgeOverlay }), next.basedOnArticleId)
+      : undefined;
+    const ready = isSpecReady(lintSpec(next, { article, requireMatchConfirm: true }));
     const stamped = { ...next, updatedAt: new Date().toISOString() };
     setSpecs((prev) => prev.map((spec) => (spec.id === next.id ? stamped : spec)));
     setRuns((prev) =>
       prev.map((run) => {
         if (run.specId !== next.id && !next.runIds.includes(run.id)) return run;
         if (run.status !== "draft" && run.status !== "ready") {
-          return { ...run, title: next.title || run.title, spec: next.intent || run.spec };
+          return run;
         }
         return {
           ...run,
           title: next.title || run.title,
           spec: next.intent || run.spec,
+          basedOnArticleId: next.basedOnArticleId,
+          basedOnArticleVersion: next.basedOnArticleVersion,
+          livingMatchConfirmed: next.livingMatchConfirmed,
           status: ready ? "ready" : "draft",
         };
       })
     );
-  }, []);
+  }, [knowledgeOverlay, runs, specs]);
 
   const sendToFactory = useCallback((runId: string) => {
     const now = new Date().toISOString();
+    const run = runs.find((item) => item.id === runId);
+    const spec = specs.find((item) => item.id === run?.specId || item.runIds.includes(runId));
+    if (!run || !spec) return;
+    const article = spec.basedOnArticleId
+      ? findKnowledgeArticle(buildKnowledge(runs, specs, { overlays: knowledgeOverlay }), spec.basedOnArticleId)
+      : undefined;
+    if (!isSpecReady(lintSpec(spec, { article, requireMatchConfirm: true }))) return;
     setRuns((prev) =>
-      prev.map((run) => {
-        if (run.id !== runId || (run.status !== "draft" && run.status !== "ready")) {
-          return run;
+      prev.map((item) => {
+        if (item.id !== runId || (item.status !== "draft" && item.status !== "ready")) {
+          return item;
         }
         return {
-          ...run,
+          ...item,
           status: "clarifying",
           currentStage: "clarify",
           costUsd: 0.18,
           durationSec: 30,
-          stages: buildClarifyThread(run.spec),
+          governingSpecVersion: spec.version ?? "1",
+          basedOnArticleId: spec.basedOnArticleId,
+          basedOnArticleVersion: spec.basedOnArticleVersion,
+          stages: buildClarifyThread(item.spec),
         };
       })
     );
     setSpecs((prev) =>
-      prev.map((spec) =>
-        spec.runIds.includes(runId) || spec.id === runs.find((r) => r.id === runId)?.specId
-          ? { ...spec, status: "in_progress", updatedAt: now }
-          : spec
+      prev.map((item) =>
+        item.id === spec.id
+          ? { ...item, status: "in_progress", frozenAt: now, updatedAt: now }
+          : item
       )
     );
-  }, [runs]);
+  }, [knowledgeOverlay, runs, specs]);
 
   const rerunRequest = useCallback(
     (
@@ -633,7 +701,21 @@ export function RunsProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const mergeBlockReason = useCallback(
+    (id: string) => {
+      const run = runs.find((item) => item.id === id);
+      if (!run) return "Request not found.";
+      const spec = specs.find((item) => item.id === run.specId || item.runIds.includes(id));
+      const article = spec?.basedOnArticleId
+        ? findKnowledgeArticle(buildKnowledge(runs, specs, { overlays: knowledgeOverlay }), spec.basedOnArticleId)
+        : undefined;
+      return canMergeSpec(spec, article);
+    },
+    [knowledgeOverlay, runs, specs]
+  );
+
   const markMerged = useCallback((id: string) => {
+    if (mergeBlockReason(id)) return;
     const now = new Date().toISOString();
     setRuns((prev) =>
       prev.map((run) =>
@@ -644,10 +726,149 @@ export function RunsProvider({ children }: { children: ReactNode }) {
     );
     setSpecs((prev) =>
       prev.map((spec) =>
-        spec.runIds.includes(id) ? { ...spec, status: "verified", updatedAt: now } : spec
+        spec.runIds.includes(id) || spec.id === runs.find((run) => run.id === id)?.specId
+          ? { ...spec, status: "verified", updatedAt: now }
+          : spec
       )
     );
+  }, [mergeBlockReason, runs]);
+
+  const reviseSpec = useCallback((runId: string) => {
+    const now = new Date().toISOString();
+    const run = runs.find((item) => item.id === runId);
+    const spec = specs.find((item) => item.id === run?.specId || item.runIds.includes(runId));
+    if (!run || !spec) return;
+    const nextVersion = String(Number(spec.version ?? "1") + 1);
+    setSpecs((prev) =>
+      prev.map((item) =>
+        item.id === spec.id
+          ? { ...item, frozenAt: undefined, version: nextVersion, status: "draft", updatedAt: now }
+          : item
+      )
+    );
+    setRuns((prev) =>
+      prev.map((item) =>
+        item.id === runId
+          ? {
+              ...item,
+              status: "draft",
+              currentStage: "intake",
+              governingSpecVersion: undefined,
+            }
+          : item
+      )
+    );
+  }, [runs, specs]);
+
+  const confirmLivingMatch = useCallback(
+    (runId: string, articleId?: string, newCapability?: boolean) => {
+      const run = runs.find((item) => item.id === runId);
+      const spec = specs.find((item) => item.id === run?.specId || item.runIds.includes(runId));
+      if (!spec) return;
+      const article = articleId
+        ? findKnowledgeArticle(buildKnowledge(runs, specs, { overlays: knowledgeOverlay }), articleId)
+        : undefined;
+      updateSpec({
+        ...spec,
+        basedOnArticleId: newCapability ? undefined : article?.id ?? spec.basedOnArticleId,
+        basedOnArticleVersion: newCapability ? undefined : article?.currentVersion ?? spec.basedOnArticleVersion,
+        newCapability: Boolean(newCapability),
+        livingMatchConfirmed: true,
+        frozenAt: undefined,
+      });
+    },
+    [knowledgeOverlay, runs, specs, updateSpec]
+  );
+
+  const confirmKnowledge = useCallback((articleId: string) => {
+    setKnowledgeOverlay((prev) => ({
+      ...prev,
+      confirmedAt: { ...prev.confirmedAt, [articleId]: new Date().toISOString() },
+    }));
   }, []);
+
+  const promoteDecision = useCallback((articleId: string, question: string, decision: string) => {
+    const text = decision.trim();
+    if (!text) return;
+    setKnowledgeOverlay((prev) => ({
+      ...prev,
+      extraDecisions: {
+        ...prev.extraDecisions,
+        [articleId]: [
+          ...(prev.extraDecisions?.[articleId] ?? []),
+          { id: `dec-${Date.now()}`, question, decision: text },
+        ],
+      },
+      confirmedAt: { ...prev.confirmedAt, [articleId]: new Date().toISOString() },
+    }));
+  }, []);
+
+  const resolveDrift = useCallback(
+    (findingId: string, status: "fix_code" | "fix_spec" | "accepted") => {
+      setKnowledgeOverlay((prev) => ({
+        ...prev,
+        driftResolutions: { ...prev.driftResolutions, [findingId]: status },
+      }));
+    },
+    []
+  );
+
+  const recordWaiver = useCallback((specId: string, reason: string, namedBy: string) => {
+    const spec = specs.find((item) => item.id === specId);
+    if (!spec || !reason.trim()) return;
+    const unmet = spec.acceptanceCriteria.filter((ac) => ac.priority === "must").map((ac) => ac.id);
+    setSpecs((prev) =>
+      prev.map((item) =>
+        item.id === specId
+          ? {
+              ...item,
+              waiver: {
+                criterionIds: unmet,
+                reason: reason.trim(),
+                namedBy,
+                at: new Date().toISOString(),
+              },
+              frozenAt: item.frozenAt,
+            }
+          : item
+      )
+    );
+  }, [specs]);
+
+  const rebaseSpec = useCallback((specId: string) => {
+    const spec = specs.find((item) => item.id === specId);
+    if (!spec?.basedOnArticleId) return;
+    const article = findKnowledgeArticle(
+      buildKnowledge(runs, specs, { overlays: knowledgeOverlay }),
+      spec.basedOnArticleId
+    );
+    if (!article) return;
+    setSpecs((prev) =>
+      prev.map((item) =>
+        item.id === specId
+          ? {
+              ...item,
+              basedOnArticleVersion: article.currentVersion,
+              frozenAt: undefined,
+              updatedAt: new Date().toISOString(),
+            }
+          : item
+      )
+    );
+  }, [knowledgeOverlay, runs, specs]);
+
+  const runSpecTests = useCallback((specId: string, commitSha: string) => {
+    setSpecs((prev) =>
+      prev.map((item) => (item.id === specId ? executeSpecTests(item, commitSha) : item))
+    );
+    setRuns((prev) =>
+      prev.map((run) =>
+        run.specId === specId || specs.find((spec) => spec.id === specId)?.runIds.includes(run.id)
+          ? { ...run, commitSha }
+          : run
+      )
+    );
+  }, [specs]);
 
   const approvePlan = useCallback((id: string) => {
     const now = new Date().toISOString();
@@ -845,6 +1066,15 @@ export function RunsProvider({ children }: { children: ReactNode }) {
       ensureSpecForRun,
       updateSpec,
       sendToFactory,
+      reviseSpec,
+      confirmLivingMatch,
+      confirmKnowledge,
+      promoteDecision,
+      resolveDrift,
+      recordWaiver,
+      rebaseSpec,
+      runSpecTests,
+      mergeBlockReason,
       rerunRequest,
       updateRunFeedback,
       answerClarify,
@@ -877,6 +1107,15 @@ export function RunsProvider({ children }: { children: ReactNode }) {
       ensureSpecForRun,
       updateSpec,
       sendToFactory,
+      reviseSpec,
+      confirmLivingMatch,
+      confirmKnowledge,
+      promoteDecision,
+      resolveDrift,
+      recordWaiver,
+      rebaseSpec,
+      runSpecTests,
+      mergeBlockReason,
       rerunRequest,
       updateRunFeedback,
       answerClarify,

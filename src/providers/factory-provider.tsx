@@ -152,7 +152,7 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
   );
 
   const setSelectedPluginId = useCallback((id: string) => {
-    setSelectedPluginIdState(id === "formflow" ? id : "formflow");
+    setSelectedPluginIdState(id);
   }, []);
 
   const toggleWatch = useCallback((requestId: string) => {

@@ -27,7 +27,20 @@ export function RequestReview({
   const ops = buildRunOps(run, siblings);
   const { comments, addComment, can, currentUser, decisions, saveDecision, recordAudit, factoryStopped } =
     useFactory();
-  const { markMerged, requestChanges, recordDecision } = useRuns();
+  const {
+    markMerged,
+    requestChanges,
+    recordDecision,
+    mergeBlockReason,
+    getSpecForRun,
+    getKnowledgeArticle,
+    runSpecTests,
+    recordWaiver,
+  } = useRuns();
+  const linkedSpec = getSpecForRun(run.id);
+  const living = linkedSpec?.basedOnArticleId
+    ? getKnowledgeArticle(linkedSpec.basedOnArticleId)
+    : undefined;
   const present = run.stages.find((stage) => stage.key === "present")?.present;
   const diffs = run.stages.find((stage) => stage.key === "generate")?.diffs ?? [];
   const attempts = run.stages.find((stage) => stage.key === "verify")?.verifyAttempts ?? [];
@@ -50,8 +63,9 @@ export function RequestReview({
     if (riskForRun(run) === "high" && !can("merge_high_risk")) {
       return "High-risk merges need the engineering lead.";
     }
-    return null;
-  }, [can, decisions, factoryStopped, run]);
+    if (!can("publish_knowledge")) return "Publishing the living spec needs publish permission.";
+    return mergeBlockReason(run.id);
+  }, [can, decisions, factoryStopped, mergeBlockReason, run]);
 
   if (!reviewable && !present) {
     return (
@@ -92,6 +106,55 @@ export function RequestReview({
       </div>
       {mergeBlockedReason ? (
         <p className="text-xs text-muted-foreground">{mergeBlockedReason}</p>
+      ) : null}
+
+      {linkedSpec ? (
+        <section className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm">
+          <p className="font-medium">Governing spec</p>
+          <p className="text-muted-foreground">
+            Spec {linkedSpec.id} version {linkedSpec.version ?? "1"}
+            {linkedSpec.basedOnArticleId
+              ? ` · living spec ${linkedSpec.basedOnArticleId} @ ${linkedSpec.basedOnArticleVersion ?? living?.currentVersion}`
+              : ""}
+            {run.commitSha || linkedSpec.commitSha
+              ? ` · tested commit ${run.commitSha ?? linkedSpec.commitSha}`
+              : ""}
+          </p>
+          {linkedSpec.resultingHowItWorks ? (
+            <p>Publish preview: {linkedSpec.resultingHowItWorks}</p>
+          ) : null}
+          {living &&
+          linkedSpec.basedOnArticleVersion &&
+          linkedSpec.basedOnArticleVersion !== living.currentVersion ? (
+            <p className="text-amber-700 dark:text-amber-400">
+              Living spec moved from {linkedSpec.basedOnArticleVersion} to {living.currentVersion}. Rebase before publish.
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => runSpecTests(linkedSpec.id, run.commitSha ?? `ff${run.id.replace(/\D/g, "") || "local"}`)}
+            >
+              Run named tests
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!can("review")}
+              onClick={() =>
+                recordWaiver(linkedSpec.id, "Named waiver recorded at review.", currentUser.name)
+              }
+            >
+              Record named waiver
+            </Button>
+          </div>
+          {linkedSpec.waiver ? (
+            <p className="text-xs text-muted-foreground">
+              Waiver by {linkedSpec.waiver.namedBy}: {linkedSpec.waiver.reason}
+            </p>
+          ) : null}
+        </section>
       ) : null}
 
       {present ? (
@@ -209,7 +272,11 @@ export function RequestReview({
         onConfirm={() => {
           if (confirm === "merge") {
             markMerged(run.id);
-            recordAudit("Merged request", run.id, run.title);
+            recordAudit(
+              "Merged request",
+              run.id,
+              `${run.title} · spec ${linkedSpec?.id ?? "none"} v${linkedSpec?.version ?? "1"} · commit ${run.commitSha ?? linkedSpec?.commitSha ?? "untested"}`
+            );
             toast.success("Merged in this preview");
           } else {
             requestChanges(run.id);

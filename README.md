@@ -39,8 +39,8 @@ npm run preview
 | `/runs/:id` | Request detail (progress, requirements, next action, review) |
 | `/incoming` | Tickets, email, and GitHub issues waiting to become requests |
 | `/queue` | Factory queue, owners, pause, resume, and cancel |
-| `/knowledge` | FormFlow knowledge base: current specs, request specs, glossary |
-| `/knowledge/:id` | One living spec: learn, write a new change spec, version history, related requests |
+| `/knowledge` | How FormFlow works today: current specs, proposed changes, glossary |
+| `/knowledge/:id` | One current spec: how it works, write a change, version history, proposed changes |
 | `/releases` | Staging, WordPress.org publish, rollback, and DORA health |
 | `/rules` | Safety rules editor |
 | `/prompts` | Factory instructions editor |

@@ -148,20 +148,22 @@ export function IntakeForm({
         urgency,
       },
       basedOnArticleId: articleId || undefined,
+      newCapability: !articleId,
+      livingMatchConfirmed: Boolean(articleId),
     });
 
-    toast.success("Request started", {
-      description: "The factory is asking a few follow-up questions.",
+    toast.success("Draft request saved", {
+      description: "Finish the structured requirements, then send the request to the factory.",
     });
     sessionStorage.removeItem(draftKey);
     onComplete?.();
-    navigate(`/requests/${run.id}`);
+    navigate(`/requests/${run.id}?tab=requirements`);
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
       <p className="text-sm text-muted-foreground">
-        Describe the change in plain language. The factory will ask follow-up questions next.
+        Describe the change in plain language. This creates a draft request. Lock a lint-clean spec before the factory plans.
       </p>
 
       {lockArticle && articleId ? (

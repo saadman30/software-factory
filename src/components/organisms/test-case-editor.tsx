@@ -58,15 +58,18 @@ function TestResultBadge({ result }: { result: SpecTestResult }) {
 function KindSelect({
   value,
   onChange,
+  readOnly,
 }: {
   value: SpecTestLevel;
   onChange: (value: SpecTestLevel) => void;
+  readOnly?: boolean;
 }) {
   return (
     <SpecSelect
       className="w-full"
       value={value}
       aria-label="Kind"
+      disabled={readOnly}
       onChange={(e) => onChange(e.target.value as SpecTestLevel)}
     >
       {SPEC_TEST_KINDS.map((kind) => (
@@ -82,10 +85,12 @@ function CriterionChecks({
   spec,
   selected,
   onChange,
+  readOnly,
 }: {
   spec: Spec;
   selected: string[];
   onChange: (ids: string[]) => void;
+  readOnly?: boolean;
 }) {
   if (spec.acceptanceCriteria.length === 0) {
     return (
@@ -106,6 +111,7 @@ function CriterionChecks({
                 type="checkbox"
                 className="mt-1"
                 checked={checked}
+                disabled={readOnly}
                 onChange={(e) => {
                   onChange(
                     e.target.checked
@@ -231,6 +237,7 @@ function TestCaseItem({
   onChange,
   onLinksChange,
   onRemove,
+  readOnly,
 }: {
   spec: Spec;
   test: SpecTestCase;
@@ -239,6 +246,7 @@ function TestCaseItem({
   onChange: (patch: Partial<SpecTestCase>) => void;
   onLinksChange: (criterionIds: string[]) => void;
   onRemove: () => void;
+  readOnly?: boolean;
 }) {
   const linkedIds = criteriaIdsForTest(spec, test.id);
   const linked = spec.acceptanceCriteria.filter((ac) =>
@@ -261,7 +269,9 @@ function TestCaseItem({
             <TestResultBadge result={test.lastResult} />
           </div>
           {expanded ? (
-            <p className="text-xs text-muted-foreground">Editing this test</p>
+            <p className="text-xs text-muted-foreground">
+              {readOnly ? "This governing spec is frozen." : "Editing this test"}
+            </p>
           ) : (
             <>
               <p className="text-sm leading-relaxed text-muted-foreground">
@@ -298,6 +308,7 @@ function TestCaseItem({
             <SpecQuietInput
               value={test.title}
               className="border-input bg-background"
+              readOnly={readOnly}
               onChange={(e) => onChange({ title: e.target.value })}
             />
           </label>
@@ -306,6 +317,7 @@ function TestCaseItem({
               <span className="text-muted-foreground">Kind</span>
               <KindSelect
                 value={test.level}
+                readOnly={readOnly}
                 onChange={(level) => onChange({ level })}
               />
             </label>
@@ -316,6 +328,7 @@ function TestCaseItem({
                   value={test.customKind ?? ""}
                   placeholder="visual, accessibility, PHPCS…"
                   className="border-input bg-background"
+                  readOnly={readOnly}
                   onChange={(e) => onChange({ customKind: e.target.value })}
                 />
               </label>
@@ -327,6 +340,7 @@ function TestCaseItem({
               value={test.expectedResult}
               rows={2}
               className="border-input bg-background"
+              readOnly={readOnly}
               onChange={(e) => onChange({ expectedResult: e.target.value })}
             />
           </label>
@@ -338,18 +352,21 @@ function TestCaseItem({
               spec={spec}
               selected={linkedIds}
               onChange={onLinksChange}
+              readOnly={readOnly}
             />
           </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            type="button"
-            className="text-muted-foreground"
-            onClick={onRemove}
-          >
-            <Trash2 className="size-3.5" />
-            Remove test
-          </Button>
+          {readOnly ? null : (
+            <Button
+              size="sm"
+              variant="ghost"
+              type="button"
+              className="text-muted-foreground"
+              onClick={onRemove}
+            >
+              <Trash2 className="size-3.5" />
+              Remove test
+            </Button>
+          )}
         </div>
       ) : null}
     </li>
@@ -360,12 +377,14 @@ export function SpecTestCasesEditor({
   spec,
   onChange,
   onGenerateFromScope,
+  readOnly,
 }: {
   spec: Spec;
   onChange: (next: Spec) => void;
   onGenerateFromScope?: () => void;
+  readOnly?: boolean;
 }) {
-  const [adding, setAdding] = useState(spec.testCases.length === 0);
+  const [adding, setAdding] = useState(!readOnly && spec.testCases.length === 0);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   return (
@@ -375,7 +394,7 @@ export function SpecTestCasesEditor({
           Scan the expected result for each test. Open a row to edit details or link criteria.
         </p>
         <div className="flex flex-wrap gap-2">
-          {onGenerateFromScope ? (
+          {onGenerateFromScope && !readOnly ? (
             <Button
               size="xs"
               variant="outline"
@@ -386,19 +405,21 @@ export function SpecTestCasesEditor({
               Generate from scope
             </Button>
           ) : null}
-          <Button
-            size="xs"
-            variant="outline"
-            type="button"
-            onClick={() => setAdding(true)}
-          >
-            <Plus className="size-3" />
-            Add test
-          </Button>
+          {readOnly ? null : (
+            <Button
+              size="xs"
+              variant="outline"
+              type="button"
+              onClick={() => setAdding(true)}
+            >
+              <Plus className="size-3" />
+              Add test
+            </Button>
+          )}
         </div>
       </div>
 
-      {adding ? (
+      {adding && !readOnly ? (
         <AddTestForm
           spec={spec}
           onAdd={(draft) => {
@@ -442,6 +463,7 @@ export function SpecTestCasesEditor({
                   current === test.id ? null : current
                 );
               }}
+              readOnly={readOnly}
             />
           ))}
         </ul>

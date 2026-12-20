@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Link } from "@/components/atoms/link";
 import { ArrowLeft, ClipboardPen, Send, SkipForward } from "lucide-react";
@@ -59,196 +59,226 @@ const emptyDraft = (pluginName: string): Spec => ({
   updatedAt: new Date().toISOString(),
 });
 
-const steps: InterviewStep[] = [
-  {
-    id: "intent",
-    question:
-      "In one sentence, what should a WordPress admin or form visitor notice after this ships?",
-    chips: [
-      "Show site time zone under form confirmation times",
-      "Stop blank License settings when key is empty",
-      "Rate-limit public form submission REST calls",
-    ],
-    apply: (spec, answer) => ({
-      ...spec,
-      title: answer,
-      intent: answer,
-      scope:
-        spec.scope.length > 0
-          ? spec.scope
-          : ["Relevant PHP templates / REST handlers for this change"],
-    }),
-  },
-  {
-    id: "negative",
-    question:
-      "What should happen on a negative path — empty input, missing key, or over-limit request?",
-    chips: [
-      "Show an inline admin notice and keep the form usable",
-      "Return HTTP 429 with Retry-After",
-      "Fall back to UTC and do not fatally error",
-    ],
-    apply: (spec, answer) => {
-      const acId = "ac-draft-neg";
-      const tcId = "tc-draft-neg";
-      return {
+function interviewSteps(article?: KnowledgeArticle): InterviewStep[] {
+  const screen = article?.snapshot.scope[0] ?? "the named FormFlow screen";
+  const file = article?.snapshot.contextFiles[0] ?? "includes/Forms.php";
+  return [
+    {
+      id: "intent",
+      question: article
+        ? `On “${article.title}”, what should a WordPress admin or form visitor notice after this ships?`
+        : "In one sentence, what should a WordPress admin or form visitor notice after this ships?",
+      chips: article
+        ? [
+            `Show the new result on ${screen}`,
+            article.snapshot.acceptanceCriteria[0]?.then ?? "Keep current behavior and add the new result",
+          ]
+        : [
+            "Show site time zone under form confirmation times",
+            "Stop blank License settings when key is empty",
+            "Rate-limit public form submission REST calls",
+          ],
+      apply: (spec, answer) => ({
         ...spec,
-        acceptanceCriteria: [
-          ...spec.acceptanceCriteria.filter((a) => a.id !== acId),
-          {
-            id: acId,
-            given: "A negative or invalid condition occurs",
-            when: "The affected screen or endpoint runs",
-            then: answer,
-            category: "negative",
-            priority: "must",
-            testCaseIds: [tcId],
-          },
-        ],
-        testCases: [
-          ...spec.testCases.filter((t) => t.id !== tcId),
-          {
-            id: tcId,
-            title: "Negative path behaves as specified",
-            level: "integration",
-            expectedResult: answer,
-            lastResult: "not_run",
-            source: "generated",
-          },
-        ],
-      };
+        title: answer,
+        intent: answer,
+        resultingSummary: answer,
+        resultingHowItWorks: article
+          ? `${article.snapshot.howItWorks} After this change: ${answer}`
+          : answer,
+        scope: spec.scope.length > 0 ? spec.scope : [screen],
+      }),
     },
-  },
-  {
-    id: "security",
-    question:
-      "Any security boundary we must lock? Capability, nonce, or escaping?",
-    chips: [
-      "Require manage_options",
-      "Reject requests without a valid nonce",
-      "Escape all echoed labels with esc_html",
-    ],
-    apply: (spec, answer) => {
-      const acId = "ac-draft-sec";
-      const tcId = "tc-draft-sec";
-      return {
-        ...spec,
-        acceptanceCriteria: [
-          ...spec.acceptanceCriteria.filter((a) => a.id !== acId),
-          {
-            id: acId,
-            given: "A request lacks the required privilege or nonce",
-            when: "The handler runs",
-            then: answer,
-            category: "security",
-            priority: "must",
-            testCaseIds: [tcId],
-          },
-        ],
-        testCases: [
-          ...spec.testCases.filter((t) => t.id !== tcId),
-          {
-            id: tcId,
-            title: "Security boundary enforced",
-            level: "integration",
-            expectedResult: answer,
-            lastResult: "not_run",
-            source: "generated",
-          },
-        ],
-      };
+    {
+      id: "negative",
+      question:
+        "What exact message, status, or stored result should FormFlow produce on a negative path?",
+      chips: [
+        "Show an inline admin notice and keep the form usable",
+        "Return HTTP 429 with Retry-After",
+        "Fall back to Time zone: UTC and do not fatally error",
+      ],
+      apply: (spec, answer) => {
+        const acId = "ac-draft-neg";
+        const tcId = "tc-draft-neg";
+        return {
+          ...spec,
+          acceptanceCriteria: [
+            ...spec.acceptanceCriteria.filter((a) => a.id !== acId),
+            {
+              id: acId,
+              given: `A negative or invalid condition on ${screen}`,
+              when: "The affected FormFlow screen or endpoint runs",
+              then: answer,
+              category: "negative",
+              priority: "must",
+              testCaseIds: [tcId],
+            },
+          ],
+          testCases: [
+            ...spec.testCases.filter((t) => t.id !== tcId),
+            {
+              id: tcId,
+              title: `Negative path on ${screen}`,
+              level: "integration",
+              expectedResult: answer,
+              lastResult: "not_run",
+              source: "generated",
+              file: "tests/phpunit/Forms/BuilderTest.php",
+            },
+          ],
+        };
+      },
     },
-  },
-  {
-    id: "edge",
-    question:
-      "Name one edge case (empty option, long string, guest checkout) we should cover.",
-    chips: [
-      "Empty or whitespace-only option values",
-      "Labels longer than 48 characters",
-      "Guest checkout still works with a nonce",
-    ],
-    apply: (spec, answer) => {
-      const acId = "ac-draft-edge";
-      const tcId = "tc-draft-edge";
-      const happyId = "ac-draft-happy";
-      const happyTc = "tc-draft-happy";
-      const without = spec.acceptanceCriteria.filter(
-        (a) => a.id !== acId && a.id !== happyId
-      );
-      const withoutTests = spec.testCases.filter(
-        (t) => t.id !== tcId && t.id !== happyTc
-      );
-      return {
-        ...spec,
-        nonGoals:
-          spec.nonGoals.length > 0
-            ? spec.nonGoals
-            : [
-                "Do not redesign unrelated screens",
-                "Do not change public APIs beyond this fix",
-              ],
-        acceptanceCriteria: [
-          ...without,
-          {
-            id: happyId,
-            given: "A normal WordPress user hits the happy path",
-            when: "They complete the primary action",
-            then: spec.intent || "The requested behavior is visible",
-            category: "happy_path",
-            priority: "must",
-            testCaseIds: [happyTc],
-          },
-          {
-            id: acId,
-            given: `Edge case: ${answer}`,
-            when: "The feature runs in that state",
-            then: "Behavior stays correct and the UI or API does not break",
-            category: "boundary",
-            priority: "should",
-            testCaseIds: [tcId],
-          },
-        ],
-        testCases: [
-          ...withoutTests,
-          {
-            id: happyTc,
-            title: "Happy path smoke",
-            level: "integration",
-            expectedResult: spec.intent || "Primary behavior works",
-            lastResult: "not_run",
-            source: "generated",
-          },
-          {
-            id: tcId,
-            title: `Edge: ${answer}`,
-            level: "unit",
-            expectedResult: "No fatal; expected fallback or truncation",
-            lastResult: "not_run",
-            source: "generated",
-          },
-        ],
-        openQuestions: [
-          {
-            id: "oq-draft-1",
-            question: "Any follow-up product decision still open?",
-            assumption: "Ship with the answers chosen in this interview.",
-            resolved: true,
-          } satisfies SpecOpenQuestion,
-        ],
-        contextFiles:
-          spec.contextFiles.length > 0
-            ? spec.contextFiles
-            : ["includes/… (to be filled from repo search)", "templates/…"],
-        status: "draft",
-      };
+    {
+      id: "security",
+      question:
+        "Which FormFlow security boundary must hold: capability, nonce, or escaping? Name the observable rejection.",
+      chips: [
+        "WordPress returns a 403 without manage_options",
+        "Reject requests without a valid nonce",
+        "Escape all echoed labels with esc_html",
+      ],
+      apply: (spec, answer) => {
+        const acId = "ac-draft-sec";
+        const tcId = "tc-draft-sec";
+        return {
+          ...spec,
+          acceptanceCriteria: [
+            ...spec.acceptanceCriteria.filter((a) => a.id !== acId),
+            {
+              id: acId,
+              given: "A request lacks the required privilege or nonce",
+              when: `The ${screen} handler runs`,
+              then: answer,
+              category: "security",
+              priority: "must",
+              testCaseIds: [tcId],
+            },
+          ],
+          testCases: [
+            ...spec.testCases.filter((t) => t.id !== tcId),
+            {
+              id: tcId,
+              title: "Security boundary enforced",
+              level: "security",
+              expectedResult: answer,
+              lastResult: "not_run",
+              source: "generated",
+              file: "tests/phpunit/Entries/LookupTest.php",
+            },
+          ],
+        };
+      },
     },
-  },
-];
+    {
+      id: "edge",
+      question: article
+        ? `Name one FormFlow edge case on “${article.title}” and the exact result people should see.`
+        : "Name one FormFlow edge case (empty option, long form title, missing time zone) and the exact result.",
+      chips: [
+        "Empty or whitespace-only option values show the empty-state notice",
+        "Form titles longer than 48 characters truncate with an ellipsis",
+        "A missing site time zone prints Time zone: UTC",
+      ],
+      apply: (spec, answer) => {
+        const acId = "ac-draft-edge";
+        const tcId = "tc-draft-edge";
+        const happyId = "ac-draft-happy";
+        const happyTc = "tc-draft-happy";
+        const without = spec.acceptanceCriteria.filter(
+          (a) => a.id !== acId && a.id !== happyId
+        );
+        const withoutTests = spec.testCases.filter(
+          (t) => t.id !== tcId && t.id !== happyTc
+        );
+        return {
+          ...spec,
+          nonGoals:
+            spec.nonGoals.length > 0
+              ? spec.nonGoals
+              : [
+                  "Do not redesign unrelated FormFlow screens",
+                  "Do not change public APIs beyond this fix",
+                ],
+          acceptanceCriteria: [
+            ...without,
+            {
+              id: happyId,
+              given: `A person uses ${screen} on the happy path`,
+              when: "They complete the primary action",
+              then: spec.intent || `The ${screen} shows the requested result`,
+              category: "happy_path",
+              priority: "must",
+              testCaseIds: [happyTc],
+            },
+            {
+              id: acId,
+              given: `Edge case: ${answer}`,
+              when: `${screen} runs in that state`,
+              then: answer,
+              category: "boundary",
+              priority: "should",
+              testCaseIds: [tcId],
+            },
+          ],
+          testCases: [
+            ...withoutTests,
+            {
+              id: happyTc,
+              title: `Happy path on ${screen}`,
+              level: "acceptance",
+              expectedResult: spec.intent || `${screen} shows the requested result`,
+              lastResult: "not_run",
+              source: "generated",
+              file: "tests/phpunit/Forms/BuilderTest.php",
+            },
+            {
+              id: tcId,
+              title: `Edge: ${answer}`,
+              level: "unit",
+              expectedResult: answer,
+              lastResult: "not_run",
+              source: "generated",
+              file: "tests/phpunit/Forms/BuilderTest.php",
+            },
+          ],
+          openQuestions: [
+            {
+              id: "oq-draft-1",
+              question: "Any follow-up product decision still open?",
+              assumption: "Ship with the answers chosen in this interview.",
+              resolved: true,
+            } satisfies SpecOpenQuestion,
+          ],
+          contextFiles: spec.contextFiles.length > 0 ? spec.contextFiles : [file],
+          design: {
+            files: (spec.contextFiles.length > 0 ? spec.contextFiles : [file]).map((path) => ({
+              path,
+              action: "modify" as const,
+              criterionIds: [happyId, acId],
+            })),
+            interfaces: spec.scope.length > 0 ? spec.scope : [screen],
+            data: ["Keep stored FormFlow data inside this capability."],
+            risks: [
+              {
+                description: "The change could affect a neighboring FormFlow screen.",
+                mitigation: "Keep the diff inside the named files.",
+              },
+            ],
+          },
+          livingMatchConfirmed: Boolean(article) || spec.livingMatchConfirmed,
+          newCapability: !article,
+          status: "draft",
+        };
+      },
+    },
+  ];
+}
 
-function applyAllSteps(base: Spec, answers: Record<string, string>): Spec {
+function applyAllSteps(base: Spec, answers: Record<string, string>, article?: KnowledgeArticle): Spec {
   let next = base;
-  for (const step of steps) {
+  for (const step of interviewSteps(article)) {
     const answer = answers[step.id];
     if (answer) next = step.apply(next, answer);
   }
@@ -270,8 +300,8 @@ function buildInterviewDraft(
   if (request.trim() && !answers.intent) {
     next.scope = ["Derived from the plain-language request"];
   }
-  const drafted = applyAllSteps(next, answers);
-  return article ? applyArticleContext(drafted, article) : drafted;
+  const drafted = applyAllSteps(next, answers, article);
+  return article ? applyArticleContext(drafted, article) : { ...drafted, newCapability: true, livingMatchConfirmed: true };
 }
 
 export function SpecNewPage() {
@@ -282,6 +312,7 @@ export function SpecNewPage() {
   const { addDraftFromSpec, getRunForSpec, getKnowledgeArticle } = useRuns();
   const [articleId, setArticleId] = useState(from);
   const article = articleId ? getKnowledgeArticle(articleId) : undefined;
+  const steps = interviewSteps(article);
   const [request, setRequest] = useState("");
   const [started, setStarted] = useState(false);
   const [draftAnswer, setDraftAnswer] = useState("");
@@ -295,10 +326,7 @@ export function SpecNewPage() {
   );
   const [reviewTab, setReviewTab] = useState("draft");
 
-  const interviewDraft = useMemo(
-    () => buildInterviewDraft(plugin.name, request, answers, article),
-    [answers, article, plugin.name, request]
-  );
+  const interviewDraft = buildInterviewDraft(plugin.name, request, answers, article);
 
   function applyArticle(nextId: string) {
     setArticleId(nextId);
@@ -319,7 +347,7 @@ export function SpecNewPage() {
 
   const draft = authored ?? interviewDraft;
 
-  const findings = useMemo(() => lintSpec(draft), [draft]);
+  const findings = lintSpec(draft, { article, requireMatchConfirm: true });
   const blockers = getBlockingFindings(findings);
   const ready = isSpecReady(findings);
   const coverage = coverageSummary(draft);
@@ -337,7 +365,7 @@ export function SpecNewPage() {
       {
         id: "m0",
         role: "interviewer",
-        text: steps[0].question,
+        text: interviewSteps(article)[0].question,
       },
     ]);
   }

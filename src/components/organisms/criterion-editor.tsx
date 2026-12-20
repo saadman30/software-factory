@@ -93,9 +93,11 @@ function testCoverageCopy(tests: SpecTestCase[]) {
 function GherkinFields({
   values,
   onChange,
+  readOnly,
 }: {
   values: Pick<CriterionDraftFields, "given" | "when" | "then">;
   onChange: (key: "given" | "when" | "then", value: string) => void;
+  readOnly?: boolean;
 }) {
   return (
     <div className="space-y-2">
@@ -111,6 +113,7 @@ function GherkinFields({
             placeholder={hint}
             aria-label={`${label} — ${hint}`}
             className="border-border/70 bg-background hover:bg-background"
+            readOnly={readOnly}
             onChange={(e) => onChange(key, e.target.value)}
           />
         </label>
@@ -124,11 +127,13 @@ function MetaSelects({
   priority,
   onCategory,
   onPriority,
+  readOnly,
 }: {
   category: SpecCriterionCategory;
   priority: SpecPriority;
   onCategory: (value: SpecCriterionCategory) => void;
   onPriority: (value: SpecPriority) => void;
+  readOnly?: boolean;
 }) {
   return (
     <div className="flex flex-wrap gap-2">
@@ -137,6 +142,7 @@ function MetaSelects({
         <SpecSelect
           value={category}
           aria-label="Category"
+          disabled={readOnly}
           onChange={(e) => onCategory(e.target.value as SpecCriterionCategory)}
         >
           {(Object.keys(categoryLabel) as SpecCriterionCategory[]).map((c) => (
@@ -151,6 +157,7 @@ function MetaSelects({
         <SpecSelect
           value={priority}
           aria-label="Priority"
+          disabled={readOnly}
           onChange={(e) => onPriority(e.target.value as SpecPriority)}
         >
           <option value="must">Must</option>
@@ -221,6 +228,7 @@ function CriterionItem({
   onChange,
   onAddTest,
   onRemove,
+  readOnly,
 }: {
   index: number;
   criterion: SpecAcceptanceCriterion;
@@ -231,6 +239,7 @@ function CriterionItem({
   onChange: (patch: Partial<SpecAcceptanceCriterion>) => void;
   onAddTest: () => void;
   onRemove: () => void;
+  readOnly?: boolean;
 }) {
   const coverage = testCoverageCopy(tests);
   const panelId = `${criterion.id}-editor`;
@@ -254,7 +263,9 @@ function CriterionItem({
                 {criterion.then || "Untitled criterion"}
               </p>
               {expanded ? (
-                <p className="text-xs text-muted-foreground">Editing this item</p>
+                <p className="text-xs text-muted-foreground">
+                  {readOnly ? "This governing spec is frozen." : "Editing this item"}
+                </p>
               ) : (
                 <>
                   <dl className="grid grid-cols-[3.25rem_1fr] gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
@@ -304,34 +315,40 @@ function CriterionItem({
         <div id={panelId} className="space-y-4 border-t border-border/60 bg-muted/15 px-3 py-4 sm:px-4">
           <GherkinFields
             values={criterion}
+            readOnly={readOnly}
             onChange={(key, value) => onChange({ [key]: value })}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <MetaSelects
               category={criterion.category}
               priority={criterion.priority}
+              readOnly={readOnly}
               onCategory={(category) => onChange({ category })}
               onPriority={(priority) => onChange({ priority })}
             />
-            <Button
-              size="sm"
-              variant="ghost"
-              type="button"
-              className="text-muted-foreground"
-              onClick={onRemove}
-            >
-              <Trash2 className="size-3.5" />
-              Remove
-            </Button>
+            {readOnly ? null : (
+              <Button
+                size="sm"
+                variant="ghost"
+                type="button"
+                className="text-muted-foreground"
+                onClick={onRemove}
+              >
+                <Trash2 className="size-3.5" />
+                Remove
+              </Button>
+            )}
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-muted-foreground">Linked tests</p>
-              <Button size="xs" variant="outline" type="button" onClick={onAddTest}>
-                <Plus className="size-3" />
-                Add test
-              </Button>
+              {readOnly ? null : (
+                <Button size="xs" variant="outline" type="button" onClick={onAddTest}>
+                  <Plus className="size-3" />
+                  Add test
+                </Button>
+              )}
             </div>
             {tests.length === 0 ? (
               <p className="text-xs text-muted-foreground">No tests linked yet.</p>
@@ -382,13 +399,15 @@ export function SpecAcceptanceCriteriaEditor({
   findings,
   onChange,
   onAddTest,
+  readOnly,
 }: {
   spec: Spec;
   findings: SpecLintFinding[];
   onChange: (next: Spec) => void;
   onAddTest?: (criterionId: string) => void;
+  readOnly?: boolean;
 }) {
-  const [adding, setAdding] = useState(spec.acceptanceCriteria.length === 0);
+  const [adding, setAdding] = useState(!readOnly && spec.acceptanceCriteria.length === 0);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   return (
@@ -397,18 +416,20 @@ export function SpecAcceptanceCriteriaEditor({
         <p className="text-sm text-muted-foreground">
           {spec.acceptanceCriteria.length} item{spec.acceptanceCriteria.length === 1 ? "" : "s"}
         </p>
-        <Button
-          size="xs"
-          variant="outline"
-          type="button"
-          onClick={() => setAdding(true)}
-        >
-          <Plus className="size-3" />
-          Add criterion
-        </Button>
+        {readOnly ? null : (
+          <Button
+            size="xs"
+            variant="outline"
+            type="button"
+            onClick={() => setAdding(true)}
+          >
+            <Plus className="size-3" />
+            Add criterion
+          </Button>
+        )}
       </div>
 
-      {adding ? (
+      {adding && !readOnly ? (
         <AddCriterionForm
           onAdd={(draft) => {
             onChange(addAcceptanceCriterion(spec, draft));
@@ -447,6 +468,7 @@ export function SpecAcceptanceCriteriaEditor({
                 onChange(removeAcceptanceCriterion(spec, ac.id));
                 setExpandedId((current) => (current === ac.id ? null : current));
               }}
+              readOnly={readOnly}
             />
           ))}
         </ol>

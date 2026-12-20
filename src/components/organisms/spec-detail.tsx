@@ -36,10 +36,12 @@ import {
   isSpecReady,
   lintSpec,
   resolveQuestion,
+  specFromYaml,
   specToYaml,
 } from "@/lib/spec";
 import type { Spec } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useFactory } from "@/providers/factory-provider";
 
 export function SpecDetail({
   id,
@@ -50,19 +52,38 @@ export function SpecDetail({
   embedded?: boolean;
   runId?: string;
 }) {
-  const { getSpecById, getRunForSpec, getKnowledgeForRequest, updateSpec, sendToFactory } = useRuns();
+  const {
+    getSpecById,
+    getRunForSpec,
+    getKnowledgeForRequest,
+    getKnowledgeArticle,
+    updateSpec,
+    sendToFactory,
+    reviseSpec,
+    rebaseSpec,
+    confirmLivingMatch,
+  } = useRuns();
+  const { can, recordAudit } = useFactory();
   const spec = getSpecById(id);
   const linkedRun = getRunForSpec(id);
   const knowledgeSpec = linkedRun
     ? getKnowledgeForRequest(linkedRun.requestId ?? linkedRun.id)
     : undefined;
+  const article =
+    (spec?.basedOnArticleId ? getKnowledgeArticle(spec.basedOnArticleId) : undefined) ??
+    (knowledgeSpec ? getKnowledgeArticle(knowledgeSpec.articleId) : undefined);
+  const frozen = Boolean(spec?.frozenAt) || (linkedRun != null && linkedRun.status !== "draft" && linkedRun.status !== "ready");
+  const canEdit = can("edit_spec") && !frozen;
   const activeRunId = runId ?? linkedRun?.id;
   const canSend =
     Boolean(activeRunId) &&
     (linkedRun?.status === "draft" || linkedRun?.status === "ready");
   const [tab, setTab] = useState("overview");
 
-  const findings = useMemo(() => (spec ? lintSpec(spec) : []), [spec]);
+  const findings = useMemo(
+    () => (spec ? lintSpec(spec, { article, requireMatchConfirm: true }) : []),
+    [article, spec]
+  );
   const blockers = useMemo(() => getBlockingFindings(findings), [findings]);
   const ready = isSpecReady(findings);
   const coverage = spec ? coverageSummary(spec) : { covered: 0, total: 0 };
@@ -86,6 +107,7 @@ export function SpecDetail({
   const currentSpec = spec;
 
   function patchSpec(patch: Partial<Spec>) {
+    if (!canEdit) return;
     updateSpec({ ...currentSpec, ...patch });
   }
 
@@ -106,10 +128,12 @@ export function SpecDetail({
   }
 
   function replaceSpec(next: Spec) {
+    if (!canEdit) return;
     updateSpec(next);
   }
 
   function addTestForCriterion(acId: string) {
+    if (!canEdit) return;
     const ac = currentSpec.acceptanceCriteria.find((c) => c.id === acId);
     updateSpec(
       addTestCase(currentSpec, {
@@ -123,6 +147,7 @@ export function SpecDetail({
   }
 
   function generateFromScope() {
+    if (!canEdit) return;
     updateSpec(generateTestsFromScope(currentSpec));
     toast.success("Generated tests from scope", {
       description: "Review and edit them, or add more by hand.",
@@ -161,14 +186,14 @@ export function SpecDetail({
           )}
           {!embedded && (spec.basedOnArticleId || knowledgeSpec) ? (
             <p className="text-sm text-muted-foreground">
-              Living spec:{" "}
+              Changes{" "}
               <Link
                 href={`/knowledge/${spec.basedOnArticleId ?? knowledgeSpec?.articleId}${
                   knowledgeSpec ? `?from=${knowledgeSpec.requestId}` : ""
                 }`}
                 className="font-medium text-primary hover:underline"
               >
-                Open in Knowledge
+                {article?.title ?? "current spec"}
               </Link>
             </p>
           ) : null}
@@ -217,10 +242,32 @@ export function SpecDetail({
                 </TooltipContent>
               </Tooltip>
             )}
-            <Button disabled={!ready} onClick={handleSend}>
+            <Button disabled={!ready || !can("approve_spec")} onClick={handleSend}>
               <Factory className="size-3.5" aria-hidden="true" />
               Send to factory
             </Button>
+          </div>
+        ) : frozen && linkedRun && linkedRun.status !== "merged" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs text-muted-foreground">
+              Spec version {spec.version ?? "1"} is frozen
+              {linkedRun.governingSpecVersion ? ` as governing version ${linkedRun.governingSpecVersion}` : ""}.
+            </p>
+            <Button
+              variant="outline"
+              disabled={!can("edit_spec")}
+              onClick={() => {
+                reviseSpec(linkedRun.id);
+                recordAudit("Revised spec", spec.id, `Version ${spec.version ?? "1"} unlocked`);
+              }}
+            >
+              Revise spec
+            </Button>
+            {article && spec.basedOnArticleVersion && spec.basedOnArticleVersion !== article.currentVersion ? (
+              <Button variant="outline" onClick={() => rebaseSpec(spec.id)}>
+                Rebase onto {article.currentVersion}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -254,6 +301,7 @@ export function SpecDetail({
               { value: "overview", label: "Goal", count: spec.acceptanceCriteria.length, icon: <ClipboardList className="size-3.5" aria-hidden="true" /> },
               { value: "tests", label: "Tests", count: spec.testCases.length, icon: <FlaskConical className="size-3.5" aria-hidden="true" /> },
               { value: "readiness", label: "Readiness", icon: <CheckCircle2 className="size-3.5" aria-hidden="true" /> },
+              { value: "design", label: "Design" },
               { value: "yaml", label: "Machine-readable copy", icon: <FileCode2 className="size-3.5" aria-hidden="true" /> },
             ]}
           >
@@ -266,6 +314,7 @@ export function SpecDetail({
                     rows={2}
                     aria-label="Goal"
                     className="text-base leading-relaxed text-foreground md:text-[15px]"
+                    readOnly={!canEdit}
                     onChange={(e) => patchSpec({ intent: e.target.value })}
                   />
                 </div>
@@ -280,6 +329,7 @@ export function SpecDetail({
                             value={item}
                             rows={1}
                             aria-label={`In scope item ${i + 1}`}
+                            readOnly={!canEdit}
                             onChange={(e) => {
                               const scope = [...spec.scope];
                               scope[i] = e.target.value;
@@ -305,6 +355,7 @@ export function SpecDetail({
                             value={item}
                             rows={1}
                             aria-label={`Out of scope item ${i + 1}`}
+                            readOnly={!canEdit}
                             onChange={(e) => {
                               const nonGoals = [...spec.nonGoals];
                               nonGoals[i] = e.target.value;
@@ -314,19 +365,21 @@ export function SpecDetail({
                         </li>
                       ))}
                     </ul>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      type="button"
-                      className="text-muted-foreground"
-                      onClick={() =>
-                        patchSpec({
-                          nonGoals: [...spec.nonGoals, "This change will not…"],
-                        })
-                      }
-                    >
-                      Add out-of-scope item
-                    </Button>
+                    {canEdit ? (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        type="button"
+                        className="text-muted-foreground"
+                        onClick={() =>
+                          patchSpec({
+                            nonGoals: [...spec.nonGoals, "This change will not…"],
+                          })
+                        }
+                      >
+                        Add out-of-scope item
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
               </section>
@@ -343,6 +396,7 @@ export function SpecDetail({
                   findings={findings}
                   onChange={replaceSpec}
                   onAddTest={addTestForCriterion}
+                  readOnly={!canEdit}
                 />
               </div>
             </SegmentPanel>
@@ -351,7 +405,8 @@ export function SpecDetail({
               <SpecTestCasesEditor
                 spec={spec}
                 onChange={replaceSpec}
-                onGenerateFromScope={generateFromScope}
+                onGenerateFromScope={canEdit ? generateFromScope : undefined}
+                readOnly={!canEdit}
               />
             </SegmentPanel>
 
@@ -402,6 +457,7 @@ export function SpecDetail({
                             <input
                               type="checkbox"
                               checked={q.resolved}
+                              disabled={!canEdit}
                               onChange={(e) =>
                                 patchSpec({
                                   openQuestions: resolveQuestion(
@@ -454,13 +510,89 @@ export function SpecDetail({
               </section>
             </SegmentPanel>
 
-            <SegmentPanel value="yaml">
+            <SegmentPanel value="design" className="space-y-3">
+              <section className="rounded-xl border border-border bg-card px-4 py-4 text-sm">
+                <p className="font-medium">Design</p>
+                {spec.design ? (
+                  <div className="mt-2 space-y-2 text-muted-foreground">
+                    <p>Files: {spec.design.files.map((file) => file.path).join(", ") || "None"}</p>
+                    <p>Interfaces: {spec.design.interfaces.join(", ") || "None"}</p>
+                    <p>Data: {spec.design.data.join(" ") || "None"}</p>
+                    {spec.design.risks.map((risk) => (
+                      <p key={risk.description}>
+                        Risk: {risk.description} Mitigation: {risk.mitigation}
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-muted-foreground">
+                    Add a short design for security or multi-file work: files, interfaces, data, and risks traced to criteria.
+                  </p>
+                )}
+                {canEdit ? (
+                  <Button
+                    size="sm"
+                    className="mt-3"
+                    variant="outline"
+                    onClick={() =>
+                      patchSpec({
+                        design: {
+                          files: spec.contextFiles.map((path) => ({
+                            path,
+                            action: "modify",
+                            criterionIds: spec.acceptanceCriteria.map((ac) => ac.id),
+                          })),
+                          interfaces: spec.scope,
+                          data: ["Stay inside the named FormFlow capability."],
+                          risks: [
+                            {
+                              description: "The change could affect a neighboring screen.",
+                              mitigation: "Keep the diff inside the named files.",
+                            },
+                          ],
+                        },
+                      })
+                    }
+                  >
+                    Fill design from scope
+                  </Button>
+                ) : null}
+              </section>
+              {!spec.livingMatchConfirmed ? (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
+                  <p className="font-medium">Confirm the living-spec match</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {spec.basedOnArticleId ? (
+                      <Button
+                        size="sm"
+                        onClick={() => linkedRun && confirmLivingMatch(linkedRun.id, spec.basedOnArticleId)}
+                      >
+                        Confirm {spec.basedOnArticleId}
+                      </Button>
+                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => linkedRun && confirmLivingMatch(linkedRun.id, undefined, true)}
+                    >
+                      New capability
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </SegmentPanel>
+
+            <SegmentPanel value="yaml" className="space-y-2">
               <div className="h-[480px] overflow-hidden rounded-lg border border-border">
                 <MonacoEditor
                   value={specToYaml(spec)}
                   language="yaml"
-                  readOnly
+                  readOnly={!canEdit}
                   height="480px"
+                  onChange={(value) => {
+                    if (!canEdit || !value) return;
+                    replaceSpec(specFromYaml(value, spec));
+                  }}
                 />
               </div>
             </SegmentPanel>

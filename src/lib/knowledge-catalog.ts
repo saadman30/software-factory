@@ -1,27 +1,146 @@
 import type {
   KnowledgeArticle,
+  KnowledgeCriterion,
   KnowledgeGlossaryTerm,
   KnowledgeSnapshot,
+  KnowledgeTestCase,
   KnowledgeVersion,
+  SpecCriterionCategory,
+  SpecTestLevel,
 } from "./types";
+
+function testFileFor(areaHint: string, category: SpecCriterionCategory): string {
+  if (areaHint.includes("email") && areaHint.includes("admin")) {
+    return category === "security"
+      ? "tests/phpunit/Email/AdminNotifyTest.php"
+      : "tests/phpunit/Email/AdminNotifyTest.php";
+  }
+  if (areaHint.includes("email")) return "tests/phpunit/Email/FormConfirmedTest.php";
+  if (areaHint.includes("lookup")) return "tests/phpunit/Entries/LookupTest.php";
+  if (areaHint.includes("entries")) {
+    return category === "security"
+      ? "tests/phpunit/Entries/LookupTest.php"
+      : "tests/phpunit/Entries/TableTest.php";
+  }
+  if (areaHint.includes("embed") || areaHint.includes("picker")) {
+    return areaHint.includes("picker")
+      ? "tests/phpunit/Embed/FormPickerTest.php"
+      : "tests/phpunit/Embed/FormEmbedTest.php";
+  }
+  if (areaHint.includes("license") || areaHint.includes("settings")) {
+    return areaHint.includes("license")
+      ? "tests/phpunit/Admin/LicenseSettingsTest.php"
+      : "tests/phpunit/Admin/SettingsTest.php";
+  }
+  if (areaHint.includes("upload")) return "tests/phpunit/Forms/UploadFieldTest.php";
+  if (areaHint.includes("multi-step") || areaHint.includes("progress")) {
+    return "tests/phpunit/Forms/MultiStepTest.php";
+  }
+  if (areaHint.includes("closed")) return "tests/phpunit/Forms/ClosedFormsTest.php";
+  if (areaHint.includes("submit") || areaHint.includes("rest")) {
+    return "tests/phpunit/Rest/SubmitRateLimitTest.php";
+  }
+  return "tests/phpunit/Forms/BuilderTest.php";
+}
+
+function levelFor(category: SpecCriterionCategory): SpecTestLevel {
+  if (category === "security") return "security";
+  if (category === "happy_path") return "acceptance";
+  return "integration";
+}
+
+function completeContract(title: string, snap: KnowledgeSnapshot): KnowledgeSnapshot {
+  const criteria: KnowledgeCriterion[] = snap.acceptanceCriteria.map((ac) => ({
+    ...ac,
+    testCaseIds:
+      ac.testCaseIds && ac.testCaseIds.length > 0 ? ac.testCaseIds : [`${ac.id}-t`],
+  }));
+
+  if (!criteria.some((ac) => ac.category === "security")) {
+    const securityId = `${criteria[0]?.id ?? title}-sec`;
+    criteria.push({
+      id: securityId,
+      given: "A user without the required WordPress capability",
+      when: `They try to change “${title}”`,
+      then: "WordPress returns a 403 and leaves the stored FormFlow data unchanged",
+      category: "security",
+      priority: "must",
+      testCaseIds: [`${securityId}-t`],
+    });
+  }
+
+  const tests: KnowledgeTestCase[] =
+    snap.testCases.length > 0
+      ? snap.testCases.map((test) => ({
+          ...test,
+          lastResult: test.lastResult ?? "pass",
+          criterionIds:
+            test.criterionIds ??
+            criteria.filter((ac) => ac.testCaseIds.includes(test.id)).map((ac) => ac.id),
+        }))
+      : criteria.flatMap((ac) =>
+          ac.testCaseIds.map((testId) => ({
+            id: testId,
+            title: `Prove: ${ac.then.slice(0, 72)}`,
+            expectedResult: ac.then,
+            level: levelFor(ac.category),
+            lastResult: "pass" as const,
+            criterionIds: [ac.id],
+            file: testFileFor(title.toLowerCase(), ac.category),
+          }))
+        );
+
+  const decisions =
+    snap.decisions.length > 0
+      ? snap.decisions
+      : [
+          {
+            id: `${criteria[0]?.id ?? "kb"}-d-1`,
+            question: `What is the current “${title}” contract?`,
+            decision: snap.summary,
+          },
+        ];
+
+  return {
+    ...snap,
+    acceptanceCriteria: criteria,
+    testCases: tests,
+    decisions,
+    contextFiles: snap.contextFiles,
+    nonGoals: snap.nonGoals,
+    scope: snap.scope,
+  };
+}
+
+type SnapshotRest = {
+  scope?: string[];
+  nonGoals?: string[];
+  acceptanceCriteria?: Array<Omit<KnowledgeCriterion, "testCaseIds"> & { testCaseIds?: string[] }>;
+  testCases?: KnowledgeTestCase[];
+  contextFiles?: string[];
+  decisions?: KnowledgeSnapshot["decisions"];
+};
 
 function snapshot(
   title: string,
   summary: string,
   howItWorks: string,
-  rest: Partial<KnowledgeSnapshot> = {}
+  rest: SnapshotRest = {}
 ): KnowledgeSnapshot {
-  return {
+  return completeContract(title, {
     title,
     summary,
     howItWorks,
     scope: rest.scope ?? [],
     nonGoals: rest.nonGoals ?? [],
-    acceptanceCriteria: rest.acceptanceCriteria ?? [],
+    acceptanceCriteria: (rest.acceptanceCriteria ?? []).map((ac) => ({
+      ...ac,
+      testCaseIds: ac.testCaseIds ?? [],
+    })),
     testCases: rest.testCases ?? [],
     contextFiles: rest.contextFiles ?? [],
     decisions: rest.decisions ?? [],
-  };
+  });
 }
 
 function version(
@@ -42,14 +161,42 @@ function version(
   };
 }
 
+const AREA_OWNER: Record<KnowledgeArticle["area"], string> = {
+  forms: "Jordan PM",
+  embed: "Jordan PM",
+  submissions: "Riley CTO",
+  emails: "Maya Chen",
+  entries: "Elena Brooks",
+  settings: "Riley CTO",
+  security: "Riley CTO",
+};
+
 function article(
-  partial: Omit<KnowledgeArticle, "status" | "proposedChanges" | "relatedRequestIds" | "relatedSpecIds"> & {
+  partial: Omit<
+    KnowledgeArticle,
+    | "status"
+    | "proposedChanges"
+    | "relatedRequestIds"
+    | "relatedSpecIds"
+    | "pluginId"
+    | "owner"
+    | "reviewers"
+    | "lastConfirmedAt"
+  > & {
     relatedArticleIds?: string[];
+    pluginId?: string;
+    owner?: string;
+    reviewers?: string[];
+    lastConfirmedAt?: string;
   }
 ): KnowledgeArticle {
   const current = partial.versions[partial.versions.length - 1];
   return {
     ...partial,
+    pluginId: partial.pluginId ?? "formflow",
+    owner: partial.owner ?? AREA_OWNER[partial.area],
+    reviewers: partial.reviewers ?? ["Riley CTO", "Casey Dev"],
+    lastConfirmedAt: partial.lastConfirmedAt ?? current?.publishedAt ?? partial.updatedAt,
     status: "current",
     proposedChanges: [],
     relatedRequestIds: [],
@@ -122,7 +269,7 @@ const formEmbedV1 = snapshot(
 const formPickerV1 = snapshot(
   "Form picker",
   "The form picker shortcode lists forms a visitor can open.",
-  "The picker is a front-end shortcode. It currently lists forms by name so a visitor can choose one. Draft visibility is a known product gap tracked as a proposed change.",
+  "The picker is a front-end shortcode. It lists forms by name so a visitor can choose one. Draft forms stay listed until a later change hides them.",
   {
     scope: ["Front-end form picker shortcode"],
     nonGoals: ["The picker is not an admin forms table"],
@@ -163,8 +310,8 @@ const multistepV1 = snapshot(
 
 const closedFormsV1 = snapshot(
   "Closed forms",
-  "Staff can flag a form as closed. The flag exists; submission blocking is still incomplete.",
-  "Each form has a Closed flag. The embed still accepts submissions on a closed form, which is an open product gap. A separate request is in the factory to block those submissions and show a closed message.",
+  "Staff can flag a form as closed. The Closed flag is stored on the form.",
+  "Each form has a Closed flag. Saving the form stores that flag. The embed still shows the form fields and accepts a submit while Closed is set.",
   {
     scope: ["Form Closed flag", "Front-end embedded form"],
     nonGoals: ["Closing a form does not delete its entries"],
@@ -185,7 +332,7 @@ const closedFormsV1 = snapshot(
 const uploadsV1 = snapshot(
   "File upload fields",
   "A form can include a file upload field with a size limit shown to the visitor.",
-  "Upload fields accept files up to the configured limit. The limit is shown as a single unit. Staff cannot yet switch the label between MB and KB; that change is still in review.",
+  "Upload fields accept files up to the configured limit. The limit is shown next to the field as a single unit.",
   {
     scope: ["Form upload field", "Size limit label"],
     nonGoals: ["FormFlow does not virus-scan uploads"],
@@ -206,7 +353,7 @@ const uploadsV1 = snapshot(
 const confirmationEmailV1 = snapshot(
   "Form confirmation email",
   "After a successful submit, the visitor receives a confirmation email with the submission time.",
-  "FormFlow sends one confirmation email to the submitter. The email shows the submission date and time. It does not yet print the site time zone, which is a known support issue. Duplicate sends on a double-click are a separate proposed fix.",
+  "FormFlow sends one confirmation email to the submitter. The email shows the submission date and time. Duplicate sends on a double-click are still possible.",
   {
     scope: [
       "Form confirmation email",
@@ -253,7 +400,7 @@ const confirmationEmailV1 = snapshot(
 const adminEmailV1 = snapshot(
   "Admin notification email",
   "FormFlow can email site staff when a form is submitted.",
-  "Admin notification mail is separate from the visitor confirmation. Spam handling currently stores the result; a proposed change would email an admin when a spam check fails.",
+  "Admin notification mail is separate from the visitor confirmation. A failed spam check is stored on the entry. Staff do not receive a separate spam-failure email.",
   {
     scope: ["Admin notification email after submit"],
     nonGoals: ["Admin mail does not replace the visitor confirmation"],
@@ -344,7 +491,7 @@ const entriesV12 = snapshot(
     ],
     nonGoals: [
       "The table does not export CSV today",
-      "Long form titles are not truncated yet",
+      "Long form titles stay untruncated",
     ],
     acceptanceCriteria: [
       {
@@ -395,7 +542,7 @@ const entriesV12 = snapshot(
 const entryLookupV1 = snapshot(
   "Entry lookup by email",
   "FormFlow can load entries for a submitter email, used by admin search and public status checks.",
-  "Entry lookup finds rows by submitter email. Admin AJAX search and the public form status check share this helper. Queries must use prepared statements, and public calls still need the entries nonce. A factory request is hardening the lookup against SQL injection.",
+  "Entry lookup finds rows by submitter email. Admin AJAX search and the public form status check share this helper. Queries concatenate the email into SQL. Public calls still need the entries nonce.",
   {
     scope: [
       "formflow_get_entries_by_email helper",
@@ -431,7 +578,7 @@ const entryLookupV1 = snapshot(
 const licenseV1 = snapshot(
   "License settings",
   "WP Admin → FormFlow → Settings → License is where a site stores its FormFlow license key.",
-  "The License tab should show a key field, a short description, and Save. On a fresh install with no key, some sites currently see a blank screen — that defect is in a factory request waiting for review. Access requires manage_options.",
+  "The License tab shows a key field, a short description, and Save when a key is stored. On a fresh install with no key, the License tab can render a blank admin screen. Access requires manage_options.",
   {
     scope: ["WP Admin → FormFlow → Settings → License", "License key field"],
     nonGoals: ["This spec does not cover the remote license API contract"],
@@ -463,7 +610,7 @@ const licenseV1 = snapshot(
 const restSubmitV1 = snapshot(
   "Public form submissions",
   "Embedded forms submit through the public REST route formflow/v1/submit.",
-  "A visitor POST to formflow/v1/submit stores an entry when the payload is valid. The route is public. There is no rate limit today; a ready request would return 429 after too many posts from the same IP.",
+  "A visitor POST to formflow/v1/submit stores an entry when the payload is valid. The route is public. FormFlow does not rate-limit posts from the same IP.",
   {
     scope: ["REST route formflow/v1/submit", "Submission payload"],
     nonGoals: ["This route is not the admin entries API"],
@@ -727,6 +874,49 @@ export const KNOWLEDGE_ARTICLES: KnowledgeArticle[] = [
   }),
 ];
 
+const mailflowTemplateV1 = snapshot(
+  "MailFlow templates",
+  "Staff draft MailFlow templates. Sending is not on the live line yet.",
+  "MailFlow is onboarding. Template drafts can be named and saved. Delivery, bounce handling, and unsubscribe links are not specified as current behavior.",
+  {
+    scope: ["MailFlow template draft"],
+    nonGoals: ["MailFlow does not send production mail yet"],
+    acceptanceCriteria: [
+      {
+        id: "kb-mailflow-ac-1",
+        given: "A staff member with manage_options",
+        when: "They save a named template draft",
+        then: "The draft name is stored and listed on the MailFlow templates screen",
+        category: "happy_path",
+        priority: "must",
+      },
+    ],
+    contextFiles: ["includes/mailflow/class-mf-templates.php"],
+  }
+);
+
+export const MAILFLOW_ARTICLES: KnowledgeArticle[] = [
+  article({
+    id: "kb-mailflow-templates",
+    pluginId: "mailflow",
+    title: "MailFlow templates",
+    area: "emails",
+    source: "baseline",
+    summary: mailflowTemplateV1.summary,
+    howItWorks: mailflowTemplateV1.howItWorks,
+    currentVersion: "0.1",
+    snapshot: mailflowTemplateV1,
+    versions: [
+      version("0.1", "2026-03-01T09:00:00Z", "Onboarding draft for MailFlow templates.", mailflowTemplateV1),
+    ],
+    relatedArticleIds: [],
+    updatedAt: "2026-03-01T09:00:00Z",
+    owner: "Jordan PM",
+    reviewers: ["Riley CTO"],
+    lastConfirmedAt: "2026-03-01T09:00:00Z",
+  }),
+];
+
 export const KNOWLEDGE_GLOSSARY: KnowledgeGlossaryTerm[] = [
   {
     term: "Form",
@@ -755,16 +945,16 @@ export const KNOWLEDGE_GLOSSARY: KnowledgeGlossaryTerm[] = [
   },
   {
     term: "Closed form",
-    definition: "A form marked Closed. Staff can set the flag today; blocking submit is a proposed change.",
+    definition: "A form marked Closed. Staff can set the flag. The embed still accepts a submit while the flag is set.",
     articleId: "kb-closed-forms",
   },
   {
     term: "Living spec",
-    definition: "The current product specification for one FormFlow capability. Open it to write a new change spec, run that change, and publish the next version on merge.",
+    definition: "The current behavior of one FormFlow capability. It appears under Current specs. Open it to write a change, run that request, and publish the next version on merge.",
   },
   {
     term: "Request spec",
-    definition: "The requirements written on a factory request, often started from a living spec. It describes a proposed change until merge publishes a new living-spec version.",
+    definition: "The proposed change written on a request, often started from a current spec. Current behavior stays in place until merge publishes the next version.",
   },
   {
     term: "Nonce",

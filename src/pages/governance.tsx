@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Shield } from "lucide-react";
+import { Link } from "@/components/atoms/link";
 import { PageHeader, PageTemplate } from "@/components/templates/page-layout";
 import { Button } from "@/components/atoms/ui/button";
 import { Badge } from "@/components/atoms/ui/badge";
@@ -33,6 +34,9 @@ const permissionLabel: Record<string, string> = {
   rollback: "Roll back",
   kill_switch: "Stop the factory",
   view_audit: "Read the audit log",
+  edit_spec: "Draft a spec",
+  approve_spec: "Approve a spec",
+  publish_knowledge: "Publish knowledge",
 };
 
 const permissionOrder = Object.keys(permissionLabel) as FactoryPermission[];
@@ -48,6 +52,7 @@ export function GovernancePage() {
     can,
     audit,
     costPolicy,
+    setSelectedPluginId,
   } = useFactory();
   const security = getFactorySecurity();
   const plugins = getPluginCatalog();
@@ -197,6 +202,20 @@ export function GovernancePage() {
                   </Badge>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{plugin.summary}</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-3"
+                  nativeButton={false}
+                  render={
+                    <Link
+                      href="/knowledge"
+                      onClick={() => setSelectedPluginId(plugin.id)}
+                    />
+                  }
+                >
+                  Open {plugin.name} current specs
+                </Button>
               </div>
             ))}
           </SegmentPanel>

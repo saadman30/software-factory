@@ -26,7 +26,7 @@ export function KnowledgeSourceBanner({
   return (
     <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
       <p className="font-medium">
-        {action === "change" ? "Writing a new spec from" : "Based on living spec"}{" "}
+        {action === "change" ? "Writing a change from" : "Changes current spec"}{" "}
         <Link
           href={`/knowledge/${article.id}`}
           className="text-primary underline-offset-2 hover:underline"
@@ -44,7 +44,7 @@ export function KnowledgeSourceBanner({
         nativeButton={false}
         render={<Link href={`/knowledge/${article.id}`} />}
       >
-        Open current spec
+        Open current behavior
       </Button>
     </div>
   );
@@ -65,16 +65,16 @@ export function KnowledgeArticlePicker({
     <label className="block space-y-1.5 text-sm">
       <span className="flex items-center gap-2 font-medium">
         <Library className="size-4 text-primary" aria-hidden="true" />
-        Start from a current spec
+        Start from current behavior
       </span>
       <span className="block text-xs text-muted-foreground">
-        Optional. The new request spec stays linked to that living spec, and merge publishes the next version.
+        Required unless this is a new capability. Confirm the match before the request can run. Merge publishes the next version.
       </span>
       <Select
         value={value || "none"}
         onValueChange={(next) => onChange(!next || next === "none" ? "" : next)}
       >
-        <SelectTrigger className="h-10 w-full" aria-label="Start from a current spec">
+        <SelectTrigger className="h-10 w-full" aria-label="Start from current behavior">
           <SelectValue>
             {selected ? selected.title : "Something new"}
           </SelectValue>

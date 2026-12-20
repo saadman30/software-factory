@@ -6,6 +6,7 @@ import { Button } from "@/components/atoms/ui/button";
 import { Badge } from "@/components/atoms/ui/badge";
 import { ConfirmDialog } from "@/components/molecules/confirm-dialog";
 import { useFactory } from "@/providers/factory-provider";
+import { useRuns } from "@/providers/runs-provider";
 import { formatPercent } from "@/lib/format";
 import { Link } from "@/components/atoms/link";
 import { LockedPage } from "@/components/molecules/locked-page";
@@ -27,6 +28,7 @@ export function EvalsPage() {
 function EvalsBody() {
   const { evals, runEvals, insights, applyInsight, rollouts, setRolloutMode, promotePack, can } =
     useFactory();
+  const { promoteDecision, getRunById } = useRuns();
   const [promote, setPromote] = useState<"instructions" | "rules" | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const pending = evals.filter((item) => item.candidate === "pending");
@@ -123,6 +125,10 @@ function EvalsBody() {
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Pass@3 {formatPercent(item.passAt3)} · {item.notes}
+                  {item.livingSpecId
+                    ? ` · living spec ${item.livingSpecId} @ ${item.livingSpecVersion}`
+                    : ""}
+                  {item.changeSpecId ? ` · change spec ${item.changeSpecId} v${item.changeSpecVersion}` : ""}
                 </p>
               </div>
             </li>
@@ -174,7 +180,16 @@ function EvalsBody() {
         confirmLabel="Apply suggestion"
         onOpenChange={(open) => !open && setPreview(null)}
         onConfirm={() => {
-          if (previewInsight) applyInsight(previewInsight.id);
+          if (!previewInsight) return;
+          if (previewInsight.suggestedTarget === "knowledge") {
+            const run = getRunById(previewInsight.runId);
+            promoteDecision(
+              run?.basedOnArticleId ?? "kb-entry-lookup",
+              "Public lookup authorization",
+              previewInsight.suggestion
+            );
+          }
+          applyInsight(previewInsight.id);
         }}
       />
     </PageTemplate>

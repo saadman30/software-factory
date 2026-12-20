@@ -49,7 +49,7 @@ This is the default path. The requester fills a guided form:
 | Steps to reproduce | Optional scenario |
 | Where this happens | Optional screen or area |
 
-Submitting creates a **request**. The title is taken from the desired result. Intake is complete immediately, and the factory starts clarifying. A starter requirements document is attached to the same request.
+Submitting creates a **draft request**. The title is taken from the desired result. A starter requirements document is attached. The request stays a draft until that spec is lint-clean, the living-spec match is confirmed, and a person sends it to the factory.
 
 ### Write requirements first
 
@@ -184,7 +184,7 @@ Review notes record what a person changed before merge and why. That feedback is
 
 Re-running a stage picks instruction and safety-rule versions, then starts another factory run of the same request from that step. The request detail screen lists every run so a person can open an earlier pass, compare versions, and keep the latest run as the one to review.
 
-Approve and merge is gated on a non-failed run: a failed run can request changes, but merge stays disabled until checks pass.
+Approve and merge is gated on a non-failed run, a frozen lint-clean spec, passing must-have tests or a named waiver, and an unchanged living-spec version. A failed run can request changes, but merge stays disabled until those gates pass.
 
 ## Requirements
 
@@ -209,29 +209,38 @@ Old `/specs` URLs redirect to the matching request.
 The linter treats these as blocking:
 
 - Vague words (`fast`, `quickly`, `properly`, `correctly`, `easily`, `robust`, `user-friendly`, `etc`, `somehow`, `appropriate`)
+- Missing title, intent, scope, context files, or a must-have criterion
+- No living-spec link, or an unconfirmed match
 - An acceptance criterion with no linked test
+- A Then clause that does not name an observable result
 - No negative or security criterion
 - Unresolved open questions
 - Empty non-goals
+- A named context file that is not in the FormFlow file list
+- Missing design on security or multi-file work
+- A stale living-spec version
 
-Requirements are ready when there are no blocking findings. The editor shows coverage as “criteria with at least one test / total criteria,” a readiness list, and a machine-readable YAML copy.
+Warnings, such as a test that is not yet bound to a named file, stay separate from blockers.
 
-**Send to factory** is enabled only when a draft request’s requirements are ready. After send, the same request moves into clarify, and verify shows criterion results.
+Requirements are ready when there are no blocking findings. The editor shows coverage, a readiness list, a design tab, and a YAML copy that can be imported.
 
-## Knowledge
+**Send to factory** is enabled only when a draft request’s requirements are ready. Send freezes that spec version on the run, trace, and review. Later edits need a new spec revision. After send, the same request moves into clarify, and verify shows criterion results against the named commit.
+
+## Current specs
 
 Route: `/knowledge`
 
-Knowledge is the place to learn FormFlow. It follows the usual software-factory split between a **living product spec** and a **change spec** on a request:
+Current specs is the place to learn FormFlow. It follows the usual software-factory split between **current product behavior** and a **proposed change** on a request:
 
-- **Current specs** describe how FormFlow works today, grouped by product area (forms, embed, submissions, emails, entries, settings, security). A newcomer reads these first.
-- **From requests** lists the spec on each factory request. A draft or in-flight request stays a proposed change. It does not rewrite the current spec.
-- **History** on a living spec keeps immutable versions. Version `1.0` is the baseline. Each merged request publishes the next version, with a note and a link back to the originating request.
-- **Glossary** defines FormFlow terms and the difference between a living spec and a request spec.
+- **Current specs** describe how FormFlow works today, grouped by product area (forms, embed, submissions, emails, entries, settings, security). Each current spec names an owner, reviewers, last-confirmed date, current behavior, must/should criteria, and regression tests. Unpublished changes sit under the spec they would edit.
+- **Proposed changes** lists request specs grouped by the current spec they change. A draft or in-flight request stays unpublished. Current behavior stays in place until merge.
+- **History** on a current spec keeps immutable versions. Version `1.0` is the baseline. Each merged request publishes a replacement snapshot: current behavior after the change, with superseded criteria removed.
+- **Glossary** defines FormFlow terms and the difference between a current spec and a request spec.
+- **Drift** lists missing files, untested criteria, failing regression tests, and out-of-scope diffs. A person chooses to fix code, fix spec, or accept the finding.
 
-Open a living spec at `/knowledge/:id`. The Learn tab is the current snapshot. History compares a version with the one before it. From requests shows every change spec that touched that capability.
+Open a current spec at `/knowledge/:id`. How it works is the current snapshot. History compares a version with the one before it. Proposed changes shows every request that touched that capability.
 
-From that page a person can write a new change spec and run it. The request Requirements tab links back to the living spec. When the request is merged, its spec is published onto that living spec as the next version.
+From that page a person can write a new change spec and run it. The Requests list and the request Requirements tab both name the current spec being changed. When the request is merged, its spec is published onto that current spec as the next version.
 
 ## Safety rules
 
@@ -325,7 +334,7 @@ This repository implements the control-panel UI for that product:
 - Client-side React Router routes only
 - Data read through `src/lib/data.ts` (swap these accessors for API calls later)
 - Mock catalog in `src/lib/mock-data.ts`: 17 requests (19 factory runs), 6 requirement documents, 18 rules, 12 incidents, 4 instruction stages, metrics
-- Session state for new requests, requirements edits, clarify answers, reviewer notes, and additional factory runs
+- Session state for new requests, requirements edits, clarify answers, reviewer notes, knowledge confirms, drift resolutions, and additional factory runs, persisted in the browser so a refresh keeps unpublished work
 - Visual-only toasts for merge, rule/prompt save
 
 Pages and components should import accessors from `src/lib/data.ts`, not `mock-data.ts` directly.

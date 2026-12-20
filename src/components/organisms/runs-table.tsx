@@ -50,7 +50,7 @@ function isFilter(value: string | null): value is RequestFilter {
 }
 
 export function RunsTable() {
-  const { runs } = useRuns();
+  const { runs, getKnowledgeForRequest, getKnowledgeArticle } = useRuns();
   const { watchedIds, currentUser } = useFactory();
   const requests = useMemo(() => groupRequests(runs), [runs]);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -85,12 +85,16 @@ export function RunsTable() {
       if (view === "failed" && run.status !== "failed") return false;
       if (view === "watching" && !watchedIds.includes(request.requestId)) return false;
       if (!q) return true;
-      return [run.title, run.requester.name, run.spec, runStatusCopy[run.status].label]
+      const knowledgeSpec = getKnowledgeForRequest(request.requestId);
+      const livingTitle = knowledgeSpec
+        ? getKnowledgeArticle(knowledgeSpec.articleId)?.title
+        : undefined;
+      return [run.title, run.requester.name, run.spec, runStatusCopy[run.status].label, livingTitle]
         .join(" ")
         .toLowerCase()
         .includes(q);
     });
-  }, [filter, requests, runs, search, view, watchedIds]);
+  }, [filter, getKnowledgeArticle, getKnowledgeForRequest, requests, runs, search, view, watchedIds]);
 
   function patch(next: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams.toString());
@@ -130,7 +134,7 @@ export function RunsTable() {
           <Input
             value={search}
             onChange={(event) => patch({ q: event.target.value || null })}
-            placeholder="Search by title, person, or description…"
+            placeholder="Search by title, person, current spec, or description…"
             className="h-10 pl-9"
             aria-label="Search requests"
             autoComplete="off"
@@ -192,10 +196,11 @@ export function RunsTable() {
         />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="w-full min-w-[860px] text-left text-sm">
             <thead className="border-b border-border text-xs text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-medium">Request</th>
+                <th className="px-3 py-2 font-medium">Changes</th>
                 <th className="px-3 py-2 font-medium">Next action</th>
                 <th className="px-3 py-2 font-medium">Owner</th>
                 <th className="px-3 py-2 font-medium">Risk</th>
@@ -209,6 +214,10 @@ export function RunsTable() {
                 const run = request.latest;
                 const ops = buildRunOps(run, runs, runs);
                 const selected = activeId === run.id;
+                const knowledgeSpec = getKnowledgeForRequest(request.requestId);
+                const livingSpec = knowledgeSpec
+                  ? getKnowledgeArticle(knowledgeSpec.articleId)
+                  : undefined;
                 return (
                   <tr
                     key={request.requestId}
@@ -225,6 +234,18 @@ export function RunsTable() {
                       <div className="mt-1">
                         <StatusBadge status={run.status} />
                       </div>
+                    </td>
+                    <td className="px-3 py-2">
+                      {livingSpec ? (
+                        <Link
+                          href={`/knowledge/${livingSpec.id}?from=${request.requestId}`}
+                          className="text-sm text-primary hover:underline"
+                        >
+                          {livingSpec.title}
+                        </Link>
+                      ) : (
+                        <span className="text-muted-foreground">New capability</span>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">{runStatusCopy[run.status].next}</td>
                     <td className="px-3 py-2">{ops.owner}</td>

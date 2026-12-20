@@ -49,8 +49,8 @@ function IncomingBody() {
         urgency: "medium",
       },
     });
-    toast.success("Request created from intake");
-    navigate(requestHref(run.id));
+    toast.success("Draft request created from intake");
+    navigate(requestHref(run.id, { tab: "requirements" }));
   }
 
   return (
