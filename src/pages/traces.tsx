@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { Link } from "@/components/atoms/link";
 import { Activity, ArrowRight, Search } from "lucide-react";
@@ -13,15 +13,19 @@ import { formatCount } from "@/lib/format";
 import { formatDurationMs } from "@/lib/trace";
 import type { SpanStatusCode, Trace } from "@/lib/types";
 import { SpanStatusBadge } from "@/components/molecules/span-status-badge";
-import { cn } from "@/lib/utils";
+import { FilterChips } from "@/components/molecules/filter-chips";
+import { LockedPage } from "@/components/molecules/locked-page";
+import { PluginScope } from "@/components/molecules/plugin-scope";
+import { useFactory } from "@/providers/factory-provider";
+import { canSeeNavItem } from "@/lib/nav";
 
 const filters: Array<SpanStatusCode | "all"> = ["all", "ERROR", "UNSET", "OK"];
 
 const filterLabel: Record<SpanStatusCode | "all", string> = {
   all: "All",
-  ERROR: "Errors",
-  UNSET: "In progress",
-  OK: "OK",
+  ERROR: "Failed",
+  UNSET: "Running",
+  OK: "Passed",
 };
 
 function isFilter(value: string | null): value is SpanStatusCode | "all" {
@@ -29,12 +33,29 @@ function isFilter(value: string | null): value is SpanStatusCode | "all" {
 }
 
 export function TracesPage() {
+  const { can } = useFactory();
+  if (!canSeeNavItem("/traces", can)) {
+    return (
+      <LockedPage
+        title="Traces are locked"
+        reason="Factory traces need a review, queue, or engineering role."
+      />
+    );
+  }
+  return (
+    <PluginScope title="Traces">
+      <TracesBody />
+    </PluginScope>
+  );
+}
+
+function TracesBody() {
   const { getTraces } = useRuns();
   const traces = getTraces();
   const [searchParams, setSearchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
   const filter: SpanStatusCode | "all" = isFilter(filterParam) ? filterParam : "all";
-  const [search, setSearch] = useState(searchParams.get("q") ?? "");
+  const search = searchParams.get("q") ?? "";
 
   const counts = useMemo(() => {
     const next = { all: traces.length, ERROR: 0, UNSET: 0, OK: 0 };
@@ -54,11 +75,17 @@ export function TracesPage() {
     });
   }, [traces, search, filter]);
 
-  function setFilter(next: SpanStatusCode | "all") {
+  function patch(next: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams.toString());
-    if (next === "all") params.delete("filter");
-    else params.set("filter", next);
+    for (const [key, value] of Object.entries(next)) {
+      if (!value) params.delete(key);
+      else params.set(key, value);
+    }
     setSearchParams(params, { replace: true });
+  }
+
+  function setFilter(next: SpanStatusCode | "all") {
+    patch({ filter: next === "all" ? null : next });
   }
 
   return (
@@ -81,7 +108,7 @@ export function TracesPage() {
               />
               <Input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => patch({ q: e.target.value || null })}
                 placeholder="Search by title, trace ID, run ID, or traceparent…"
                 className="h-10 pl-9"
                 aria-label="Search traces"
@@ -93,31 +120,16 @@ export function TracesPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter traces">
-            {filters.map((key) => {
-              const selected = filter === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setFilter(key)}
-                  className={cn(
-                    "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm transition-colors",
-                    selected
-                      ? "border-foreground bg-foreground text-background"
-                      : "border-border bg-card text-foreground hover:bg-muted"
-                  )}
-                >
-                  {filterLabel[key]}
-                  <span className={cn("tabular-nums", selected ? "opacity-90" : "text-muted-foreground")}>
-                    {counts[key]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <FilterChips
+            label="Filter traces"
+            value={filter}
+            onChange={setFilter}
+            items={filters.map((key) => ({
+              value: key,
+              label: filterLabel[key],
+              count: counts[key],
+            }))}
+          />
 
           {filtered.length === 0 ? (
             <EmptyState
@@ -128,8 +140,7 @@ export function TracesPage() {
                 <Button
                   variant="outline"
                   onClick={() => {
-                    setSearch("");
-                    setFilter("all");
+                    patch({ q: null, filter: null });
                   }}
                 >
                   Clear filters
@@ -163,12 +174,11 @@ function TraceRow({ trace }: { trace: Trace }) {
             <h2 className="text-base font-semibold tracking-tight">{trace.name}</h2>
             <SpanStatusBadge status={trace.status.code} />
           </div>
-          <p className="font-mono text-xs break-all text-muted-foreground">{trace.traceId}</p>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span>{trace.spans.length} spans</span>
             <span>{formatDurationMs(trace.durationMs)}</span>
-            <span>{formatCount(errors, "error")}</span>
-            <span>run {trace.runId}</span>
+            <span>{formatCount(errors, "failed check")}</span>
+            <span>Request {trace.runId}</span>
             <RelativeTime iso={trace.startTime} />
           </div>
         </div>

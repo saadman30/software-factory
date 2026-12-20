@@ -33,6 +33,8 @@ import type { Rule, RuleCategory, RuleStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useTabParam } from "@/hooks/use-tab-param";
 import { useFactory } from "@/providers/factory-provider";
+import { useSearchParams } from "react-router";
+import { PluginScope } from "@/components/molecules/plugin-scope";
 
 const ruleTabs = ["rules", "incidents"] as const;
 type RuleTab = (typeof ruleTabs)[number];
@@ -111,14 +113,26 @@ function ProgressRing({ rate }: { rate: number }) {
 }
 
 export function RulesPage() {
+  return (
+    <PluginScope title="Safety rules">
+      <RulesBody />
+    </PluginScope>
+  );
+}
+
+function RulesBody() {
   const initialRules = getRules();
   const incidents = getIncidents();
   const summary = getRulesPackSummary();
   const { ruleDrafts, draftRuleFromIncident, can } = useFactory();
 
+  const canEdit = can("edit_rules");
   const [rules, setRules] = useState<Rule[]>(initialRules);
+  const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(initialRules));
+  const dirty = JSON.stringify(rules) !== savedSnapshot;
   const [selectedId, setSelectedId] = useState(rules[0]?.id ?? "");
-  const [query, setQuery] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get("q") ?? "";
   const [tab, setTab] = useTabParam(ruleTabs, "rules");
 
   const selected = rules.find((r) => r.id === selectedId) ?? rules[0];
@@ -142,7 +156,7 @@ export function RulesPage() {
   }, [rules, query]);
 
   function updateSelected(patch: Partial<Rule>) {
-    if (!selected) return;
+    if (!selected || !canEdit) return;
     setRules((prev) =>
       prev.map((r) => (r.id === selected.id ? { ...r, ...patch } : r))
     );
@@ -155,7 +169,11 @@ export function RulesPage() {
           eyebrow="Factory setup"
           title="Safety rules"
           icon={<BookOpen className="size-5" aria-hidden="true" />}
-          description="These rules are automatic checks. A generated change cannot be marked ready if it breaks an active rule."
+          description={
+            canEdit
+              ? "These rules are automatic checks. A generated change cannot be marked ready if it breaks an active rule. Save a candidate pack, then replay golden requests on Evals."
+              : "These rules are automatic checks. Editing needs an engineering lead. You can still read every rule."
+          }
         />
       }
     >
@@ -192,7 +210,12 @@ export function RulesPage() {
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                 <Input
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    const params = new URLSearchParams(searchParams.toString());
+                    if (e.target.value) params.set("q", e.target.value);
+                    else params.delete("q");
+                    setSearchParams(params, { replace: true });
+                  }}
                   placeholder="Search rules…"
                   className="h-8 pl-8"
                   aria-label="Filter rules"
@@ -273,14 +296,11 @@ export function RulesPage() {
                     <Select
                       value={selected.status}
                       onValueChange={(v) => {
-                        if (!v) return;
+                        if (!v || !canEdit) return;
                         updateSelected({ status: v as RuleStatus });
-                        toast.message(`Status → ${v}`, {
-                          description: "Local only — not persisted.",
-                        });
                       }}
                     >
-                      <SelectTrigger className="w-32" size="sm" aria-label="Rule status">
+                      <SelectTrigger className="w-32" size="sm" disabled={!canEdit} aria-label="Rule status">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -291,14 +311,16 @@ export function RulesPage() {
                     </Select>
                     <Button
                       size="sm"
-                      onClick={() =>
-                        toast.success("Rule saved", {
-                          description: "Visual only — mock data unchanged on disk.",
-                        })
-                      }
+                      disabled={!canEdit || !dirty}
+                      onClick={() => {
+                        setSavedSnapshot(JSON.stringify(rules));
+                        toast.success("Candidate rule pack saved", {
+                          description: "Replay golden requests on Evals before promoting this pack.",
+                        });
+                      }}
                     >
                       <Save className="size-3.5" aria-hidden="true" />
-                      Save rule
+                      Save candidate pack
                     </Button>
                   </div>
                 </div>
@@ -330,6 +352,7 @@ export function RulesPage() {
                         : selected.language
                     }
                     onChange={(body) => updateSelected({ body })}
+                    readOnly={!canEdit}
                   />
                 </div>
                 <div className="space-y-3 p-4">

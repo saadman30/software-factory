@@ -4,9 +4,11 @@ import { Plus, ScrollText } from "lucide-react";
 import { PageHeader, PageTemplate } from "@/components/templates/page-layout";
 import { RunsTable } from "@/components/organisms/runs-table";
 import { Button } from "@/components/atoms/ui/button";
+import { PluginScope } from "@/components/molecules/plugin-scope";
 
 export function RunsPage() {
   return (
+    <PluginScope title="Requests">
     <PageTemplate
       header={
         <PageHeader
@@ -27,5 +29,6 @@ export function RunsPage() {
           <RunsTable />
         </Suspense>
     </PageTemplate>
+    </PluginScope>
   );
 }

@@ -73,7 +73,7 @@ export function SpecsTable() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter specs">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter specs">
           {statuses.map((key) => {
             const selected = status === key;
             const Icon = key === "all" ? ClipboardList : specStatusIcon[key];
@@ -81,8 +81,7 @@ export function SpecsTable() {
               <button
                 key={key}
                 type="button"
-                role="tab"
-                aria-selected={selected}
+                aria-pressed={selected}
                 onClick={() => setStatus(key)}
                 className={cn(
                   "inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors",

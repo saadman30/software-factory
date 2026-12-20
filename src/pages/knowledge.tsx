@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useSearchParams } from "react-router";
 import { Link } from "@/components/atoms/link";
 import { BookOpen, Library, Search } from "lucide-react";
 import { PageHeader, PageTemplate } from "@/components/templates/page-layout";
@@ -10,7 +11,8 @@ import { SegmentPanel, SegmentTabs } from "@/components/molecules/segment-tabs";
 import { RelativeTime } from "@/components/atoms/relative-time";
 import { KnowledgeStatusBadge } from "@/components/molecules/knowledge-badge";
 import { useRuns } from "@/providers/runs-provider";
-import { getPlugin } from "@/lib/data";
+import { useFactory } from "@/providers/factory-provider";
+import { PluginScope } from "@/components/molecules/plugin-scope";
 import {
   knowledgeAreaLabel,
   knowledgeSummary,
@@ -35,12 +37,35 @@ const areas: Array<KnowledgeArea | "all"> = [
 ];
 
 export function KnowledgePage() {
-  const plugin = getPlugin();
+  return (
+    <PluginScope title="Knowledge">
+      <KnowledgeCatalog />
+    </PluginScope>
+  );
+}
+
+function KnowledgeCatalog() {
+  const { plugins, selectedPluginId } = useFactory();
+  const plugin = plugins.find((item) => item.id === selectedPluginId) ?? plugins[0];
   const { getKnowledge } = useRuns();
   const catalog = getKnowledge();
   const [tab, setTab] = useTabParam(knowledgeTabs, "current");
-  const [query, setQuery] = useState("");
-  const [area, setArea] = useState<KnowledgeArea | "all">("all");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get("q") ?? "";
+  const areaParam = searchParams.get("area");
+  const area: KnowledgeArea | "all" =
+    areaParam && areas.includes(areaParam as KnowledgeArea | "all")
+      ? (areaParam as KnowledgeArea | "all")
+      : "all";
+
+  function patch(next: Record<string, string | null>) {
+    const params = new URLSearchParams(searchParams.toString());
+    for (const [key, value] of Object.entries(next)) {
+      if (!value) params.delete(key);
+      else params.set(key, value);
+    }
+    setSearchParams(params, { replace: true });
+  }
   const summary = knowledgeSummary(catalog);
 
   const filtered = useMemo(() => {
@@ -60,9 +85,9 @@ export function KnowledgePage() {
     <PageTemplate
       header={
         <PageHeader
-          eyebrow={`${plugin.name} · Knowledge`}
-          title="Learn how FormFlow works"
-          description="Current product specs, request specs, and the version history of what shipped. Open a spec to write a new change spec and run it."
+          eyebrow={`${plugin?.name ?? "FormFlow"} · Knowledge`}
+          title={`${plugin?.name ?? "FormFlow"} spec catalog`}
+          description="Search current specs by area and version. Open a spec to learn how it works or propose a change."
           icon={<Library className="size-5" aria-hidden="true" />}
         />
       }
@@ -79,7 +104,7 @@ export function KnowledgePage() {
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => patch({ q: event.target.value || null })}
               placeholder="Search specs, areas, or request titles"
               aria-label="Search knowledge"
               className="h-10 pl-8"
@@ -92,7 +117,7 @@ export function KnowledgePage() {
             <button
               key={item}
               type="button"
-              onClick={() => setArea(item)}
+              onClick={() => patch({ area: item === "all" ? null : item })}
               className={cn(
                 "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
                 area === item

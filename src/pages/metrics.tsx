@@ -37,6 +37,8 @@ import {
 } from "@/components/atoms/ui/table";
 import { getDoraMetrics, getMetrics } from "@/lib/data";
 import { useTabParam } from "@/hooks/use-tab-param";
+import { Link } from "@/components/atoms/link";
+import { paths } from "@/lib/paths";
 
 const PIE_COLORS = [
   "oklch(0.68 0.14 165)",
@@ -53,13 +55,15 @@ function Kpi({
   value,
   hint,
   icon: Icon,
+  href,
 }: {
   label: string;
   value: string;
   hint?: string;
   icon: LucideIcon;
+  href?: string;
 }) {
-  return (
+  const body = (
     <Card size="sm">
       <CardHeader className="pb-0">
         <div className="flex items-start justify-between gap-3">
@@ -78,6 +82,13 @@ function Kpi({
         ) : null}
       </CardContent>
     </Card>
+  );
+  return href ? (
+    <Link href={href} className="block hover-surface">
+      {body}
+    </Link>
+  ) : (
+    body
   );
 }
 
@@ -115,11 +126,11 @@ export function MetricsPage() {
       }
     >
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
-          <Kpi label="Lead time to live" value={`${getDoraMetrics().leadTimeHours}h`} hint="Request to a healthy release" icon={Clock} />
-          <Kpi label="Deploys per week" value={String(getDoraMetrics().deployFrequencyPerWeek)} icon={CircleCheck} />
-          <Kpi label="Change fail rate" value={formatPercent(getDoraMetrics().changeFailRate)} icon={ShieldAlert} />
-          <Kpi label="Recovery time" value={`${getDoraMetrics().recoveryHours}h`} icon={RefreshCw} />
-          <Kpi label="Rework rate" value={formatPercent(getDoraMetrics().reworkRate)} icon={Pencil} />
+          <Kpi label="Lead time to live" value={`${getDoraMetrics().leadTimeHours}h`} hint="Request to a healthy release" icon={Clock} href={paths.releases} />
+          <Kpi label="Deploys per week" value={String(getDoraMetrics().deployFrequencyPerWeek)} icon={CircleCheck} href={paths.releases} />
+          <Kpi label="Change fail rate" value={formatPercent(getDoraMetrics().changeFailRate)} icon={ShieldAlert} href={`${paths.requests}?filter=failed`} />
+          <Kpi label="Recovery time" value={`${getDoraMetrics().recoveryHours}h`} icon={RefreshCw} href={paths.releases} />
+          <Kpi label="Rework rate" value={formatPercent(getDoraMetrics().reworkRate)} icon={Pencil} href={`${paths.requests}?view=needs_review`} />
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -128,6 +139,7 @@ export function MetricsPage() {
             value={formatPercent(a.passRateFirstAttempt)}
             hint="Changes that passed checks without a repair"
             icon={CircleCheck}
+            href={`${paths.requests}?filter=done`}
           />
           <Kpi
             label="Average repair tries"
@@ -156,6 +168,7 @@ export function MetricsPage() {
             value={String(a.securityFindingsEscapedToReview)}
             hint="Should stay at 0. These slipped past the safety rules."
             icon={ShieldAlert}
+            href={`${paths.requests}?view=high_risk`}
           />
         </div>
 
@@ -174,11 +187,12 @@ export function MetricsPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={metrics.weekly}>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                    <XAxis dataKey="week" tick={{ fontSize: 11 }} />
+                    <XAxis dataKey="week" tick={{ fontSize: 11 }} label={{ value: "Week", position: "insideBottom", offset: -2, fontSize: 11 }} />
                     <YAxis
                       domain={[0, 1]}
                       tickFormatter={(v) => `${Math.round(v * 100)}%`}
                       tick={{ fontSize: 11 }}
+                      label={{ value: "Pass rate", angle: -90, position: "insideLeft", fontSize: 11 }}
                     />
                     <Tooltip
                       formatter={(value) =>
@@ -209,8 +223,8 @@ export function MetricsPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={metrics.repairAttemptsDistribution}>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                    <XAxis dataKey="attempts" tick={{ fontSize: 11 }} />
-                    <YAxis tick={{ fontSize: 11 }} />
+                    <XAxis dataKey="attempts" tick={{ fontSize: 11 }} label={{ value: "Repair tries", position: "insideBottom", offset: -2, fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} label={{ value: "Requests", angle: -90, position: "insideLeft", fontSize: 11 }} />
                     <Tooltip />
                     <Bar
                       dataKey="count"
@@ -229,8 +243,8 @@ export function MetricsPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={metrics.weekly}>
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                  <XAxis dataKey="week" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
+                  <XAxis dataKey="week" tick={{ fontSize: 11 }} label={{ value: "Week", position: "insideBottom", offset: -2, fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} label={{ value: "USD", angle: -90, position: "insideLeft", fontSize: 11 }} />
                   <Tooltip formatter={(value) => formatUsd(Number(value))} />
                   <Bar
                     dataKey="avgCostPerPr"
@@ -249,12 +263,13 @@ export function MetricsPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={metrics.failuresByCheck} layout="vertical">
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                    <XAxis type="number" tick={{ fontSize: 11 }} />
+                    <XAxis type="number" tick={{ fontSize: 11 }} label={{ value: "Failures", position: "insideBottom", offset: -2, fontSize: 11 }} />
                     <YAxis
                       type="category"
                       dataKey="check"
                       width={100}
                       tick={{ fontSize: 11 }}
+                      label={{ value: "Check", angle: -90, position: "insideLeft", fontSize: 11 }}
                     />
                     <Tooltip />
                     <Bar
@@ -289,6 +304,30 @@ export function MetricsPage() {
 
               <Card className="lg:col-span-2">
                 <CardHeader className="pb-2">
+                  <CardTitle>Failed checks and causes</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <ul className="space-y-1 text-sm">
+                    {metrics.failuresByCheck.map((item) => (
+                      <li key={item.check}>
+                        <Link href={`${paths.requests}?filter=failed`} className="hover:underline">
+                          {item.check} · {item.count} failed requests
+                        </Link>
+                      </li>
+                    ))}
+                    {metrics.failuresByCause.map((item) => (
+                      <li key={item.cause}>
+                        <Link href={`${paths.requests}?filter=failed`} className="hover:underline">
+                          {item.cause} · {item.count} requests
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+
+              <Card className="lg:col-span-2">
+                <CardHeader className="pb-2">
                   <CardTitle>Safety rules that fired most often</CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -303,7 +342,9 @@ export function MetricsPage() {
                       {metrics.mostTriggeredRules.map((r) => (
                         <TableRow key={r.ruleId}>
                           <TableCell>
-                            <div className="font-medium">{r.ruleName}</div>
+                            <Link href={`${paths.requests}?filter=failed`} className="font-medium hover:underline">
+                              {r.ruleName}
+                            </Link>
                             <div className="font-mono text-[11px] text-muted-foreground">
                               {r.ruleId}
                             </div>

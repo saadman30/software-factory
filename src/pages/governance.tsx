@@ -1,13 +1,18 @@
+import { useState } from "react";
 import { Shield } from "lucide-react";
 import { PageHeader, PageTemplate } from "@/components/templates/page-layout";
 import { Button } from "@/components/atoms/ui/button";
 import { Badge } from "@/components/atoms/ui/badge";
 import { SegmentPanel, SegmentTabs } from "@/components/molecules/segment-tabs";
+import { ConfirmDialog } from "@/components/molecules/confirm-dialog";
+import { LockedPage } from "@/components/molecules/locked-page";
 import { useFactory } from "@/providers/factory-provider";
 import { getFactorySecurity, getPluginCatalog } from "@/lib/data";
 import { formatDateTime, formatUsd } from "@/lib/format";
 import { useTabParam } from "@/hooks/use-tab-param";
 import { PersonAvatar } from "@/components/atoms/person-avatar";
+import { RelativeTime } from "@/components/atoms/relative-time";
+import type { FactoryPermission } from "@/lib/ops-types";
 
 const tabs = ["people", "security", "cost", "audit", "plugins"] as const;
 
@@ -30,8 +35,11 @@ const permissionLabel: Record<string, string> = {
   view_audit: "Read the audit log",
 };
 
+const permissionOrder = Object.keys(permissionLabel) as FactoryPermission[];
+
 export function GovernancePage() {
   const [tab, setTab] = useTabParam(tabs, "people");
+  const [confirmStop, setConfirmStop] = useState(false);
   const {
     users,
     currentUser,
@@ -43,6 +51,15 @@ export function GovernancePage() {
   } = useFactory();
   const security = getFactorySecurity();
   const plugins = getPluginCatalog();
+
+  if (!can("view_audit") && !can("kill_switch")) {
+    return (
+      <LockedPage
+        title="Governance is locked"
+        reason="People, security, cost, and the audit log need an engineering lead."
+      />
+    );
+  }
 
   return (
     <PageTemplate
@@ -56,7 +73,7 @@ export function GovernancePage() {
             <Button
               variant={factoryStopped ? "default" : "outline"}
               disabled={!can("kill_switch")}
-              onClick={() => setFactoryStopped(!factoryStopped)}
+              onClick={() => setConfirmStop(true)}
             >
               {factoryStopped ? "Start the factory" : "Stop the factory"}
             </Button>
@@ -73,7 +90,7 @@ export function GovernancePage() {
         >
           {factoryStopped
             ? "The factory is stopped. Plans and merges wait until an engineering lead starts it again."
-            : `The factory is running. You are signed in as ${currentUser.name}.`}
+            : `The factory is running. Preview identity: ${currentUser.name}. Production sign-in is separate from this switcher.`}
         </div>
 
         <SegmentTabs
@@ -87,25 +104,45 @@ export function GovernancePage() {
             { value: "plugins", label: "Plugins" },
           ]}
         >
-          <SegmentPanel value="people" className="grid gap-3 md:grid-cols-2">
-            {users.map((user) => (
-              <div key={user.id} className="rounded-xl border border-border bg-card p-4">
-                <div className="flex items-center gap-3">
-                  <PersonAvatar name={user.name} className="size-9 text-xs" />
-                  <div>
-                    <p className="font-medium">{user.name}</p>
-                    <p className="text-sm text-muted-foreground">{user.title}</p>
-                  </div>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {user.permissions.map((permission) => (
-                    <Badge key={permission} variant="outline" className="text-[10px]">
-                      {permissionLabel[permission]}
-                    </Badge>
+          <SegmentPanel value="people">
+            <div className="overflow-x-auto rounded-xl border border-border bg-card">
+              <table className="w-full min-w-[720px] text-left text-sm">
+                <thead className="border-b border-border text-xs text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Person</th>
+                    <th className="px-3 py-2 font-medium">Last active</th>
+                    {permissionOrder.map((permission) => (
+                      <th key={permission} className="px-2 py-2 font-medium">
+                        {permissionLabel[permission]}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((user) => (
+                    <tr key={user.id} className="border-t border-border">
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-2">
+                          <PersonAvatar name={user.name} className="size-8 text-xs" />
+                          <div>
+                            <p className="font-medium">{user.name}</p>
+                            <p className="text-xs text-muted-foreground">{user.title}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 text-xs text-muted-foreground">
+                        {user.lastActiveAt ? <RelativeTime iso={user.lastActiveAt} /> : "—"}
+                      </td>
+                      {permissionOrder.map((permission) => (
+                        <td key={permission} className="px-2 py-2 text-center">
+                          {user.permissions.includes(permission) ? "Yes" : "—"}
+                        </td>
+                      ))}
+                    </tr>
                   ))}
-                </div>
-              </div>
-            ))}
+                </tbody>
+              </table>
+            </div>
           </SegmentPanel>
 
           <SegmentPanel value="security" className="space-y-3">
@@ -164,6 +201,20 @@ export function GovernancePage() {
             ))}
           </SegmentPanel>
         </SegmentTabs>
+      <ConfirmDialog
+        open={confirmStop}
+        title={factoryStopped ? "Start the factory?" : "Stop the factory?"}
+        description={
+          factoryStopped
+            ? "Plans, runs, and merges can continue."
+            : "New runs and merges wait until an engineering lead starts the factory again."
+        }
+        confirmLabel={factoryStopped ? "Start the factory" : "Stop the factory"}
+        tone={factoryStopped ? "default" : "destructive"}
+        typedConfirm={factoryStopped ? undefined : "STOP"}
+        onOpenChange={setConfirmStop}
+        onConfirm={() => setFactoryStopped(!factoryStopped)}
+      />
     </PageTemplate>
   );
 }

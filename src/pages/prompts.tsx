@@ -32,6 +32,8 @@ import { formatDate } from "@/lib/format";
 import { StatusBadge } from "@/components/molecules/status-badge";
 import { useTabParam } from "@/hooks/use-tab-param";
 import { Link } from "@/components/atoms/link";
+import { useFactory } from "@/providers/factory-provider";
+import { LockedPage } from "@/components/molecules/locked-page";
 
 const stages: PromptStage[] = [
   "clarifier",
@@ -65,8 +67,12 @@ const promptTabs = ["write", "versions", "compare"] as const;
 type PromptTab = (typeof promptTabs)[number];
 
 export function PromptsPage() {
+  const { can } = useFactory();
+  const canEdit = can("edit_instructions");
   const initial = getPromptConfigs();
   const [configs, setConfigs] = useState<PromptConfig[]>(initial);
+  const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(initial));
+  const dirty = JSON.stringify(configs) !== savedSnapshot;
   const [stage, setStage] = useState<PromptStage>("clarifier");
   const current = configs.find((c) => c.stage === stage)!;
   const [tab, setTab] = useTabParam(promptTabs, "write");
@@ -107,6 +113,15 @@ export function PromptsPage() {
     setRightVersion(cfg.history[0]?.version ?? cfg.version);
   }
 
+  if (!canEdit && !can("review") && !can("run_evals")) {
+    return (
+      <LockedPage
+        title="Instructions are locked"
+        reason="Editing or reviewing factory instructions needs a product or engineering role."
+      />
+    );
+  }
+
   return (
     <PageTemplate
       header={
@@ -114,21 +129,29 @@ export function PromptsPage() {
           eyebrow="Factory setup"
           title="Instructions"
           icon={<MessageSquareCode className="size-5" aria-hidden="true" />}
-          description="Written instructions the factory follows at each step. Edit only if you know how the factory should behave differently."
+          description={
+            canEdit
+              ? "Written instructions the factory follows at each step. Save a candidate pack, then replay golden requests on Evals before promoting it."
+              : "Written instructions the factory follows at each step. Editing needs an engineering lead. You can still review the current pack."
+          }
           actions={
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" nativeButton={false} render={<Link href="/evals" />}>
-                Open evals
-              </Button>
+              {can("run_evals") || can("promote_pack") ? (
+                <Button variant="outline" nativeButton={false} render={<Link href="/evals" />}>
+                  Open evals
+                </Button>
+              ) : null}
               <Button
-                onClick={() =>
-                  toast.success("Instructions saved in this preview", {
-                    description: "Replay golden requests on Evals before promoting a new pack.",
-                  })
-                }
+                disabled={!canEdit || !dirty}
+                onClick={() => {
+                  setSavedSnapshot(JSON.stringify(configs));
+                  toast.success("Candidate pack saved", {
+                    description: "Replay golden requests on Evals before promoting this pack.",
+                  });
+                }}
               >
                 <Save className="size-3.5" aria-hidden="true" />
-                Save instructions
+                Save candidate pack
               </Button>
             </div>
           }
@@ -152,6 +175,7 @@ export function PromptsPage() {
                 <span className="font-medium">Model</span>
                 <Input
                   value={current.model}
+                  disabled={!canEdit}
                   onChange={(e) => patchCurrent({ model: e.target.value })}
                 />
               </label>
@@ -167,7 +191,7 @@ export function PromptsPage() {
                       maxRepairAttempts: Number(e.target.value) || 0,
                     })
                   }
-                  disabled={stage !== "repair"}
+                  disabled={stage !== "repair" || !canEdit}
                 />
               </label>
               <div className="space-y-1.5 text-sm">
@@ -191,7 +215,8 @@ export function PromptsPage() {
                 <MonacoEditor
                   value={current.body}
                   language="markdown"
-                  onChange={(body) => patchCurrent({ body })}
+                  onChange={(body) => canEdit && patchCurrent({ body })}
+                  readOnly={!canEdit}
                   height="360px"
                 />
               </CardContent>
