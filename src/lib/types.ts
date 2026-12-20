@@ -193,7 +193,12 @@ export interface Run {
   livingMatchConfirmed?: boolean;
 }
 
-export type SpecStatus = "draft" | "ready" | "in_progress" | "verified";
+export type SpecStatus =
+  | "draft"
+  | "awaiting_approval"
+  | "closed"
+  | "approved"
+  | "in_factory";
 
 export type SpecCriterionCategory =
   | "happy_path"
@@ -318,7 +323,7 @@ export interface Spec {
   testCases: SpecTestCase[];
   openQuestions: SpecOpenQuestion[];
   runIds: string[];
-  /** Living knowledge spec this change spec updates. */
+  /** Living knowledge spec this requirement updates. */
   basedOnArticleId?: string;
   /** Living-spec version this change was written against. */
   basedOnArticleVersion?: string;
@@ -326,7 +331,7 @@ export interface Spec {
   newCapability?: boolean;
   /** Person confirmed the living-spec match, or chose a new capability. */
   livingMatchConfirmed?: boolean;
-  /** Monotonic change-spec revision. Frozen at send. */
+  /** Monotonic requirement revision. Frozen at send. */
   version?: string;
   frozenAt?: string;
   /** Proposed living-spec summary after this change ships. */
@@ -341,6 +346,27 @@ export interface Spec {
   commitSha?: string;
   createdAt: string;
   updatedAt: string;
+  /** Who wrote the requirement. */
+  authorName?: string;
+  submittedAt?: string;
+  submittedBy?: string;
+  approvalNote?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  approvedVersion?: string;
+  closedBy?: string;
+  closedAt?: string;
+  closedReason?: string;
+  /** Previously approved revisions kept on record. */
+  revisions?: SpecRevision[];
+}
+
+export interface SpecRevision {
+  version: string;
+  approvedAt: string;
+  approvedBy: string;
+  title: string;
+  intent: string;
 }
 
 export interface Rule {
@@ -612,7 +638,7 @@ export interface KnowledgeArticle {
   updatedAt: string;
 }
 
-/** Change spec captured from a request, whether or not it has been published. */
+/** Requirement captured from a request, whether or not it has been published. */
 export interface KnowledgeRequestSpec {
   requestId: string;
   runId: string;

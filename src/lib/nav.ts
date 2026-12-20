@@ -29,9 +29,9 @@ export const primaryNav: NavItem[] = [
     icon: House,
   },
   {
-    href: "/requests",
-    label: "Requests",
-    description: "Changes moving through the factory",
+    href: "/requirements",
+    label: "Requirements",
+    description: "Changes being written, approved, and requested for a factory run",
     icon: ScrollText,
   },
   {
@@ -43,12 +43,12 @@ export const primaryNav: NavItem[] = [
   {
     href: "/queue",
     label: "Queue",
-    description: "What the factory is doing now",
+    description: "Factory runs: plan, checks, review, and merge",
     icon: ListOrdered,
   },
   {
-    href: "/knowledge",
-    label: "Current specs",
+    href: "/specs",
+    label: "Specs",
     description: "How FormFlow works today",
     icon: Library,
   },
@@ -104,8 +104,26 @@ export const secondaryNav: NavItem[] = [
 
 export function isNavActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
-  if (href === "/requests") {
+  if (href === "/requirements") {
     return (
+      pathname === "/requirements" ||
+      pathname.startsWith("/requirements/") ||
+      pathname === "/change-specs" ||
+      pathname.startsWith("/change-specs/")
+    );
+  }
+  if (href === "/specs") {
+    return (
+      pathname === "/specs" ||
+      pathname.startsWith("/specs/") ||
+      pathname === "/knowledge" ||
+      pathname.startsWith("/knowledge/")
+    );
+  }
+  if (href === "/queue") {
+    return (
+      pathname === "/queue" ||
+      pathname.startsWith("/queue/") ||
       pathname === "/requests" ||
       pathname.startsWith("/requests/") ||
       pathname === "/runs" ||

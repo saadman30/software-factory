@@ -13,7 +13,7 @@ import { useRuns } from "@/providers/runs-provider";
 import { useFactory } from "@/providers/factory-provider";
 import { groupRequests } from "@/lib/requests";
 import { getRules } from "@/lib/data";
-import { paths, requestHref } from "@/lib/paths";
+import { paths } from "@/lib/paths";
 import { canSeeNavItem } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +27,7 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   const navigate = useNavigate();
-  const { runs, getKnowledge, getTraces } = useRuns();
+  const { runs, specs, getKnowledge, getTraces } = useRuns();
   const { users, can } = useFactory();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -36,11 +36,11 @@ export function CommandPalette({
     const q = query.trim().toLowerCase();
     const items: Hit[] = [
       { id: "home", label: "Inbox", hint: "Home", href: paths.home },
-      { id: "requests", label: "Requests", hint: "Work list", href: paths.requests },
-      { id: "queue", label: "Queue", hint: "Factory line", href: paths.queue },
+      { id: "requirements", label: "Requirements", hint: "Work list", href: paths.requirements },
+      { id: "queue", label: "Queue", hint: "Factory runs", href: paths.queue },
       { id: "incoming", label: "Incoming", hint: "Untriaged signals", href: paths.incoming },
-      { id: "new", label: "New request", hint: "Intake", href: paths.newRequest },
-      { id: "knowledge", label: "Current specs", hint: "How FormFlow works today", href: paths.knowledge },
+      { id: "new", label: "Write requirements", hint: "Intake", href: paths.newRequirement },
+      { id: "specs", label: "Specs", hint: "How FormFlow works today", href: paths.specs },
       { id: "releases", label: "Releases", hint: "Ship", href: paths.releases },
       { id: "rules", label: "Safety rules", hint: "Setup", href: paths.rules },
       { id: "evals", label: "Evals", hint: "Setup", href: paths.evals },
@@ -49,20 +49,29 @@ export function CommandPalette({
       { id: "governance", label: "Governance", hint: "Setup", href: paths.governance },
       { id: "instructions", label: "Instructions", hint: "Setup", href: paths.instructions },
     ].filter((item) => canSeeNavItem(item.href, can));
-    for (const request of groupRequests(runs)) {
+    for (const spec of specs) {
       items.push({
-        id: request.requestId,
+        id: spec.id,
+        label: spec.title,
+        hint: `${spec.status.replace("_", " ")}`,
+        href: paths.requirement(spec.id),
+      });
+    }
+    for (const request of groupRequests(runs)) {
+      if (request.latest.status === "draft" || request.latest.status === "ready") continue;
+      items.push({
+        id: request.latest.id,
         label: request.latest.title,
-        hint: `Request · ${request.latest.status.replace("_", " ")}`,
-        href: requestHref(request.latest.id),
+        hint: `Factory run · ${request.latest.status.replace("_", " ")}`,
+        href: paths.queue,
       });
     }
     for (const article of getKnowledge().articles) {
       items.push({
         id: article.id,
         label: article.title,
-        hint: "Current spec",
-        href: paths.knowledgeArticle(article.id),
+        hint: "Spec",
+        href: paths.spec(article.id),
       });
     }
     for (const trace of getTraces().slice(0, 20)) {

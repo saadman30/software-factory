@@ -950,11 +950,11 @@ export const KNOWLEDGE_GLOSSARY: KnowledgeGlossaryTerm[] = [
   },
   {
     term: "Living spec",
-    definition: "The current behavior of one FormFlow capability. It appears under Current specs. Open it to write a change, run that request, and publish the next version on merge.",
+    definition: "The current behavior of one FormFlow capability. It appears under Specs. Write a requirement against it, approve that requirement, then request a factory run. Merge publishes the next version.",
   },
   {
-    term: "Request spec",
-    definition: "The proposed change written on a request, often started from a current spec. Current behavior stays in place until merge publishes the next version.",
+    term: "Requirement",
+    definition: "The work item for a product change. It is written and clarified first, then approved, then requested for a factory run. Approval does not change its identity or URL. Current behavior stays in place until the change is merged.",
   },
   {
     term: "Nonce",

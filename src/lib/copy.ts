@@ -3,7 +3,7 @@ import type { RequesterRole, RunStatus, SpecStatus, StageKey } from "./types";
 export const product = {
   name: "Plugin Factory",
   plugin: "FormFlow",
-  tagline: "Turn a plain-language request into a checked FormFlow pull request.",
+  tagline: "Write a requirement, approve it, then request a factory run.",
 };
 
 export const roleLabel: Record<RequesterRole, string> = {
@@ -26,18 +26,18 @@ export const runStatusCopy: Record<
 > = {
   draft: {
     label: "Draft",
-    next: "Finish the requirements on this request, then send it to the factory.",
+    next: "Finish the requirement, then submit it for approval.",
     tone: "attention",
   },
   ready: {
     label: "Ready to send",
-    next: "Requirements are complete. Send this request to the factory.",
+    next: "The requirement is complete. Submit it for approval.",
     tone: "ready",
   },
   clarifying: {
-    label: "Waiting for answers",
-    next: "Answer the factory’s follow-up questions so it can write a clear plan.",
-    tone: "attention",
+    label: "Planning the change",
+    next: "Clarification already happened on the requirement. Open Queue to follow the run.",
+    tone: "progress",
   },
   planning: {
     label: "Planning the change",
@@ -94,19 +94,23 @@ export const runStatusCopy: Record<
 export const specStatusCopy: Record<SpecStatus, { label: string; help: string }> = {
   draft: {
     label: "Draft",
-    help: "Still being written. Finish the missing details before sending it to the factory.",
+    help: "Still being written. Finish the requirements, then submit them for approval.",
   },
-  ready: {
-    label: "Ready to send",
-    help: "The spec is complete enough for the factory to start.",
+  awaiting_approval: {
+    label: "Awaiting approval",
+    help: "The requirement is waiting for the engineering lead to approve, send back, or close it.",
   },
-  in_progress: {
+  closed: {
+    label: "Closed",
+    help: "This requirement was closed. Anyone who can write requirements can reopen it.",
+  },
+  approved: {
+    label: "Approved",
+    help: "This requirement is approved. The engineering lead can request a factory run.",
+  },
+  in_factory: {
     label: "In the factory",
-    help: "A request based on this spec is currently running.",
-  },
-  verified: {
-    label: "Verified",
-    help: "A run using this spec passed checks.",
+    help: "A factory run has been requested. Open Queue to follow the run.",
   },
 };
 
@@ -115,14 +119,14 @@ export const stageCopy: Record<
   { label: string; short: string; description: string }
 > = {
   intake: {
-    label: "Request received",
-    short: "Request",
-    description: "The original request is captured in plain language.",
+    label: "Requirement received",
+    short: "Intake",
+    description: "The approved requirement is captured for this factory run.",
   },
   clarify: {
     label: "Clarify the request",
     short: "Clarify",
-    description: "The factory asks questions and writes acceptance criteria.",
+    description: "Clarification happens on the requirement, before approval.",
   },
   plan: {
     label: "Plan the change",
@@ -148,7 +152,6 @@ export const stageCopy: Record<
 
 export const stageOrder: StageKey[] = [
   "intake",
-  "clarify",
   "plan",
   "generate",
   "verify",
@@ -215,7 +218,7 @@ export function runBucket(status: RunStatus): RunBucket {
 }
 
 export const bucketLabel: Record<RunBucket | "all", string> = {
-  all: "All requests",
+  all: "All runs",
   needs_you: "Needs me",
   in_progress: "In factory",
   failed: "Failed",

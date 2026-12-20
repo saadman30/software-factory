@@ -229,22 +229,22 @@ export function findRequiredFields(spec: Spec): SpecLintFinding[] {
 
 export function findLivingSpecLink(spec: Spec, context?: SpecLintContext): SpecLintFinding[] {
   const findings: SpecLintFinding[] = [];
-  if (!spec.basedOnArticleId && !spec.newCapability) {
+  if (!spec.basedOnArticleId) {
     findings.push({
       id: "lint-missing-living-spec",
       code: "missing_living_spec",
       severity: "blocking",
-      message: "This change is not linked to a living spec.",
-      suggestion: "Pick the current FormFlow spec this change updates, or mark it as a new capability.",
+      message: "This requirement is not linked to a spec.",
+      suggestion: "Pick the FormFlow spec this change updates before submitting for approval.",
     });
   }
-  if (context?.requireMatchConfirm && !spec.livingMatchConfirmed && !spec.newCapability) {
+  if (context?.requireMatchConfirm && !spec.livingMatchConfirmed) {
     findings.push({
       id: "lint-unconfirmed-match",
       code: "unconfirmed_match",
       severity: "blocking",
-      message: "The living-spec match still needs a person to confirm it.",
-      suggestion: "Confirm the suggested living spec before sending this request.",
+      message: "The spec match still needs a person to confirm it.",
+      suggestion: "Confirm the linked FormFlow spec before submitting this requirement.",
     });
   }
   if (
@@ -258,7 +258,7 @@ export function findLivingSpecLink(spec: Spec, context?: SpecLintContext): SpecL
       code: "stale_living_spec",
       severity: "blocking",
       message: `This change was written against version ${spec.basedOnArticleVersion}, and the living spec is now ${context.article.currentVersion}.`,
-      suggestion: "Rebase the change spec onto the current living-spec version.",
+      suggestion: "Rebase the requirement onto the current living-spec version.",
     });
   }
   return findings;

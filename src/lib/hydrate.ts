@@ -122,7 +122,7 @@ export function hydrateSpecs(seed: Spec[]): Spec[] {
       basedOnArticleVersion: spec.basedOnArticleVersion ?? defaults?.basedOnArticleVersion ?? "1.0",
       livingMatchConfirmed: spec.livingMatchConfirmed ?? Boolean(basedOnArticleId),
       version: spec.version ?? "1",
-      status: spec.id === "spec-001" ? "in_progress" : spec.status,
+      status: spec.status,
     };
     next.testCases = next.testCases.map((test) => bindTestFile(next, test));
     next.design = designFor(next);

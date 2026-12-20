@@ -1,6 +1,6 @@
 # Plugin Factory
 
-**UI prototype** for an internal control panel that turns plain-language requests into verified pull requests for **FormFlow**, a single WordPress plugin. The screens are written so a non-developer can tell what to do next.
+**UI prototype** for an internal control panel that turns approved requirements into verified pull requests for **FormFlow**, a single WordPress plugin. Work starts as a requirement, then approval, then a factory run. The same requirement keeps that name and URL after approval.
 
 Product workflow, stages, requirements, knowledge, safety rules, and review behavior are described in [docs/how-it-works.md](docs/how-it-works.md). Trace IDs, span trees, and OTLP export are described in [docs/tracing.md](docs/tracing.md).
 
@@ -34,13 +34,16 @@ npm run preview
 
 | Route | Screen |
 | --- | --- |
-| `/` | Home — what needs attention and how the factory works |
-| `/runs` | Requests list with plain-language status and next steps |
-| `/runs/:id` | Request detail (progress, requirements, next action, review) |
-| `/incoming` | Tickets, email, and GitHub issues waiting to become requests |
-| `/queue` | Factory queue, owners, pause, resume, and cancel |
-| `/knowledge` | How FormFlow works today: current specs, proposed changes, glossary |
-| `/knowledge/:id` | One current spec: how it works, write a change, version history, proposed changes |
+| `/` | Home — what needs attention. Factory-run items open Queue first |
+| `/requirements` | Requirements being written, submitted, closed, or approved for a factory run |
+| `/requirements/new` | Write a requirement against a FormFlow spec |
+| `/requirements/:id` | Clarify a requirement, submit it, approve, send back, close, or request a factory run |
+| `/change-specs`, `/change-specs/:id` | Redirect to Requirements |
+| `/incoming` | Tickets, email, and GitHub issues waiting to become requirements |
+| `/queue` | Factory runs. Open a run here for plan, checks, review, and merge |
+| `/queue/:id` | One factory run |
+| `/specs` | How FormFlow works today |
+| `/specs/:id` | One FormFlow spec: current behavior, history, proposed changes |
 | `/releases` | Staging, WordPress.org publish, rollback, and DORA health |
 | `/rules` | Safety rules editor |
 | `/prompts` | Factory instructions editor |
@@ -49,8 +52,8 @@ npm run preview
 | `/governance` | People, permissions, factory security, cost, audit, plugin catalog |
 | `/traces` | Factory traces (OpenTelemetry waterfall) |
 | `/traces/:id` | One trace: spans, logs, resource, OTLP JSON |
-| `/new` | Guided new-request form (`?from=` starts from a living spec) |
-| `/new/requirements` | Guided requirements interview for a draft request (`?from=` starts from a living spec) |
+| `/new` | Redirects to write requirements |
+| `/requests`, `/runs`, `/knowledge` | Redirects to the new requirements, queue, and specs routes |
 
 ## Mock data
 

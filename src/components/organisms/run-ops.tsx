@@ -42,7 +42,7 @@ export function RunOpsBanner({ run, siblings }: { run: Run; siblings: Run[] }) {
           <p className="font-medium">Possible duplicate</p>
           <p className="mt-1 text-muted-foreground">{ops.duplicateOf.reason}</p>
           {ops.duplicateOf.runId !== run.id ? (
-            <Link href={`/requests/${ops.duplicateOf.runId}`} className="mt-2 inline-block text-primary hover:underline">
+            <Link href={`/queue/${ops.duplicateOf.runId}`} className="mt-2 inline-block text-primary hover:underline">
               Open existing request
             </Link>
           ) : null}
@@ -251,7 +251,7 @@ export function PreviewAndContext({ run, siblings }: { run: Run; siblings: Run[]
             </p>
           ))}
           {ops.priorRuns.map((prior) => (
-            <Link key={prior.runId} href={`/requests/${prior.runId}`} className="block text-primary hover:underline">
+            <Link key={prior.runId} href={`/queue/${prior.runId}`} className="block text-primary hover:underline">
               {prior.title} · {prior.lesson}
             </Link>
           ))}

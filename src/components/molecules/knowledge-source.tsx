@@ -28,7 +28,7 @@ export function KnowledgeSourceBanner({
       <p className="font-medium">
         {action === "change" ? "Writing a change from" : "Changes current spec"}{" "}
         <Link
-          href={`/knowledge/${article.id}`}
+          href={`/specs/${article.id}`}
           className="text-primary underline-offset-2 hover:underline"
         >
           {article.title}
@@ -42,7 +42,7 @@ export function KnowledgeSourceBanner({
         variant="outline"
         className="mt-2"
         nativeButton={false}
-        render={<Link href={`/knowledge/${article.id}`} />}
+        render={<Link href={`/specs/${article.id}`} />}
       >
         Open current behavior
       </Button>
@@ -65,10 +65,10 @@ export function KnowledgeArticlePicker({
     <label className="block space-y-1.5 text-sm">
       <span className="flex items-center gap-2 font-medium">
         <Library className="size-4 text-primary" aria-hidden="true" />
-        Start from current behavior
+        Link a FormFlow spec
       </span>
       <span className="block text-xs text-muted-foreground">
-        Required unless this is a new capability. Confirm the match before the request can run. Merge publishes the next version.
+        Required before this requirement can be submitted. Merge publishes the next version.
       </span>
       <Select
         value={value || "none"}
@@ -76,11 +76,11 @@ export function KnowledgeArticlePicker({
       >
         <SelectTrigger className="h-10 w-full" aria-label="Start from current behavior">
           <SelectValue>
-            {selected ? selected.title : "Something new"}
+            {selected ? selected.title : "Choose a spec"}
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="none">Something new</SelectItem>
+          <SelectItem value="none">Choose a spec</SelectItem>
           {articles.map((article) => (
             <SelectItem key={article.id} value={article.id}>
               {article.title}

@@ -65,7 +65,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
                 size="sm"
                 className="h-9"
                 nativeButton={false}
-                render={<Link href={paths.newRequest} />}
+                render={<Link href={paths.newRequirement} />}
               >
                 <Plus className="size-3.5" aria-hidden="true" />
                 New

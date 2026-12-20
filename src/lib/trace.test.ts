@@ -93,8 +93,8 @@ describe("buildTrace", () => {
     expect(generating.durationMs).toBe(180_000);
     expect(generating.durationMs).toBeLessThan(24 * 60 * 60 * 1000);
 
-    const clarifying = buildTrace(getRun("run-007")!, { nowMs: NOW });
-    expect(clarifying.spans.some((span) => span.name === "factory.human.wait")).toBe(true);
+    const waiting = buildTrace(getRun("run-007")!, { nowMs: NOW });
+    expect(waiting.spans.some((span) => span.name === "factory.human.wait")).toBe(true);
   });
 
   it("links a later factory run to the previous trace", () => {

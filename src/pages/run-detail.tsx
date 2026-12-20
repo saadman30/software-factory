@@ -22,7 +22,6 @@ import { StatusBadge } from "@/components/molecules/status-badge";
 import { SegmentPanel, SegmentTabs } from "@/components/molecules/segment-tabs";
 import { RelativeTime } from "@/components/atoms/relative-time";
 import { runStatusCopy, stageCopy, stageOrder } from "@/lib/copy";
-import { SpecDetail } from "@/components/organisms/spec-detail";
 import type { RunStatus, StageKey } from "@/lib/types";
 import { useTabParam } from "@/hooks/use-tab-param";
 import { useRuns } from "@/providers/runs-provider";
@@ -44,7 +43,7 @@ import { LiveRunPanel } from "@/components/organisms/live-run-panel";
 import { RequestReview } from "@/components/organisms/request-review";
 import { paths, requestHref } from "@/lib/paths";
 
-const runTabs = ["work", "requirements", "trace", "review"] as const;
+const runTabs = ["work", "trace", "review"] as const;
 type RunTab = (typeof runTabs)[number];
 
 function canReview(status: RunStatus) {
@@ -57,11 +56,7 @@ function RunDetail({ id }: { id: string }) {
     getSpecForRun,
     getRunsForRequest,
     getTraceForRun,
-    getKnowledgeForRequest,
-    getKnowledgeArticle,
-    ensureSpecForRun,
     mergeBlockReason,
-    sendToFactory,
     rerunRequest,
     resumeRun,
   } = useRuns();
@@ -73,22 +68,13 @@ function RunDetail({ id }: { id: string }) {
   const latest = requestRuns[requestRuns.length - 1];
   const currentRunNumber = run ? runNumber(requestRuns, run.id) : 1;
   const linkedSpec = getSpecForRun(id);
-  const knowledgeSpec = run ? getKnowledgeForRequest(requestIdFor(run)) : undefined;
-  const livingSpec = knowledgeSpec
-    ? getKnowledgeArticle(knowledgeSpec.articleId)
-    : undefined;
   const trace = getTraceForRun(id);
   const stageParam = searchParams.get("stage");
   const selectedStage = stageOrder.includes(stageParam as StageKey)
     ? (stageParam as StageKey)
     : null;
   const activeStage = selectedStage ?? run?.currentStage ?? "intake";
-  const defaultTab: RunTab =
-    run && canReview(run.status)
-      ? "review"
-      : run?.status === "draft" || run?.status === "ready"
-        ? "requirements"
-        : "work";
+  const defaultTab: RunTab = run && canReview(run.status) ? "review" : "work";
   const [tab, setTab] = useTabParam(runTabs, defaultTab);
 
   function setStage(next: StageKey) {
@@ -107,11 +93,11 @@ function RunDetail({ id }: { id: string }) {
       <PageTemplate>
         <EmptyState
           illustration={<EmptyMissingArt />}
-          title="Request not found"
-          description="This request is not in the current session. It may have been created in another browser, or the link is out of date."
+          title="Factory run not found"
+          description="This factory run is not in the current session. Open Queue and choose a run from there."
           action={
-            <Button variant="outline" nativeButton={false} render={<Link href={paths.requests} />}>
-              Back to requests
+            <Button variant="outline" nativeButton={false} render={<Link href={paths.queue} />}>
+              Back to queue
             </Button>
           }
         />
@@ -144,10 +130,10 @@ function RunDetail({ id }: { id: string }) {
           size="sm"
           className="-ml-2 gap-1.5 text-muted-foreground"
           nativeButton={false}
-          render={<Link href={paths.requests} />}
+          render={<Link href={paths.queue} />}
         >
           <ArrowLeft className="size-3.5" aria-hidden="true" />
-          All requests
+          Queue
         </Button>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 space-y-1">
@@ -175,18 +161,6 @@ function RunDetail({ id }: { id: string }) {
               <Button nativeButton={false} render={<Link href={requestHref(latest.id)} />}>
                 Open latest run
               </Button>
-            ) : run.status === "draft" ? (
-              <Button onClick={() => setTab("requirements")}>Finish requirements</Button>
-            ) : run.status === "ready" ? (
-              <Button
-                onClick={() => {
-                  sendToFactory(run.id);
-                  setTab("work");
-                  toast.success("Sent to factory");
-                }}
-              >
-                Send to factory
-              </Button>
             ) : run.status === "awaiting_plan" ? (
               <Button
                 onClick={() => {
@@ -199,20 +173,6 @@ function RunDetail({ id }: { id: string }) {
             ) : run.status === "paused" ? (
               <Button variant="outline" onClick={() => resumeRun(run.id)}>
                 Resume
-              </Button>
-            ) : run.status === "clarifying" ? (
-              <Button
-                onClick={() => {
-                  setTab("work");
-                  setStage("clarify");
-                  window.setTimeout(() => {
-                    const field = document.getElementById("clarify-answer");
-                    field?.scrollIntoView({ behavior: "smooth", block: "center" });
-                    field?.focus();
-                  }, 0);
-                }}
-              >
-                Answer questions
               </Button>
             ) : canReview(run.status) && run.status !== "merged" ? (
               <Button onClick={() => setTab("review")}>
@@ -242,7 +202,7 @@ function RunDetail({ id }: { id: string }) {
                         const next = rerunRequest(run.id, { fromStage: key });
                         if (!next) return;
                         toast.success(`Started from ${stageCopy[key].short}`);
-                        navigate(requestHref(next.id, { tab: "work" }));
+                        navigate(paths.queueRun(next.id));
                       }}
                     >
                       {stageCopy[key].label}
@@ -263,54 +223,28 @@ function RunDetail({ id }: { id: string }) {
             onValueChange={(next) => setTab(next as RunTab)}
             items={[
               { value: "work", label: "Work" },
-              {
-                value: "requirements",
-                label: "Requirements",
-                count: linkedSpec?.acceptanceCriteria.length,
-              },
               { value: "trace", label: "Trace" },
               { value: "review", label: "Review" },
             ]}
           >
-            <SegmentPanel value="requirements" className="space-y-4">
-              {knowledgeSpec ? (
+            <SegmentPanel value="work" className="space-y-4">
+              {linkedSpec ? (
                 <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
-                  <p className="font-medium">
-                    {knowledgeSpec.phase === "published"
-                      ? `Published onto ${livingSpec?.title ?? "the current spec"}`
-                      : `Changes ${livingSpec?.title ?? "a current spec"}`}
-                  </p>
+                  <p className="font-medium">Approved requirement {linkedSpec.approvedVersion ?? linkedSpec.version ?? "1"}</p>
                   <p className="mt-1 text-muted-foreground">
-                    {knowledgeSpec.phase === "published"
-                      ? "This request is now part of current product behavior."
-                      : "Current behavior stays in place until this request is merged."}
+                    This run follows the latest approved revision. Open Queue after a new revision is approved if the run restarts.
                   </p>
                   <Button
                     size="sm"
                     variant="outline"
                     className="mt-2"
                     nativeButton={false}
-                    render={
-                      <Link href={`/knowledge/${knowledgeSpec.articleId}?from=${knowledgeSpec.requestId}`} />
-                    }
+                    render={<Link href={paths.requirement(linkedSpec.id)} />}
                   >
-                    Open {livingSpec?.title ?? "current spec"}
+                    Open {linkedSpec.title}
                   </Button>
                 </div>
               ) : null}
-              {linkedSpec ? (
-                <SpecDetail id={linkedSpec.id} embedded runId={run.id} />
-              ) : (
-                <div className="space-y-3 rounded-xl border border-border bg-card px-4 py-6">
-                  <p className="text-sm text-muted-foreground">
-                    This request needs a structured, lint-clean spec before the factory can plan.
-                  </p>
-                  <Button onClick={() => ensureSpecForRun(run.id)}>Write requirements</Button>
-                </div>
-              )}
-            </SegmentPanel>
-
-            <SegmentPanel value="work" className="space-y-4">
               <section aria-labelledby="progress-heading" className="space-y-2">
                 <h2 id="progress-heading" className="text-base font-semibold">
                   Progress

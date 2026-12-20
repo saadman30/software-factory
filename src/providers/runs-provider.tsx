@@ -11,6 +11,13 @@ import { shiftDates } from "@/lib/clock";
 import { getPlugin, getRuns, getSpecs } from "@/lib/data";
 import { latestRun, requestIdFor, runsForRequest } from "@/lib/requests";
 import {
+  applyWorkflowStatus,
+  isFactoryRun,
+  latestFactoryRun,
+  remapClarifyingRun,
+  runHasEnded,
+} from "@/lib/workflow";
+import {
   canMergeSpec,
   executeSpecTests,
   isSpecReady,
@@ -19,7 +26,7 @@ import {
 } from "@/lib/spec";
 import {
   buildKnowledge,
-  changeSpecFromArticle,
+  requirementFromArticle,
   findKnowledgeArticle,
   findRequestSpec,
   specFieldsFromArticle,
@@ -65,11 +72,19 @@ interface RunsContextValue {
   getKnowledgeArticle: (id: string, pluginId?: string) => KnowledgeArticle | undefined;
   getKnowledgeForRequest: (requestId: string) => KnowledgeRequestSpec | undefined;
   addRun: (input: NewRunInput) => Run;
-  addDraftFromSpec: (spec: Spec, requester?: Run["requester"]) => Run;
-  startChangeFromArticle: (articleId: string) => Run | undefined;
+  addDraftFromSpec: (spec: Spec, requester?: Run["requester"]) => Spec;
+  addRequirement: (spec: Spec, requester?: Run["requester"]) => Spec;
+  startChangeFromArticle: (articleId: string) => Spec | undefined;
   ensureSpecForRun: (runId: string) => Spec | undefined;
   updateSpec: (spec: Spec) => void;
   sendToFactory: (runId: string) => void;
+  submitRequirement: (specId: string, submittedBy: string) => void;
+  approveRequirement: (specId: string, approvedBy: string) => void;
+  sendRequirementBack: (specId: string, note: string) => void;
+  closeRequirement: (specId: string, closedBy: string, reason: string) => void;
+  reopenRequirement: (specId: string) => void;
+  startRevision: (specId: string) => void;
+  requestFactoryRun: (specId: string) => Run | undefined;
   reviseSpec: (runId: string) => void;
   confirmLivingMatch: (runId: string, articleId?: string, newCapability?: boolean) => void;
   confirmKnowledge: (articleId: string) => void;
@@ -255,6 +270,82 @@ function buildClarifyThread(spec: string): Run["stages"] {
   ];
 }
 
+function buildFactoryStages(spec: Spec): Run["stages"] {
+  const now = new Date();
+  const ts = (offsetSec: number) => new Date(now.getTime() + offsetSec * 1000).toISOString();
+  return [
+    {
+      key: "intake",
+      status: "done",
+      startedAt: ts(0),
+      durationSec: 3,
+      input: JSON.stringify({ specId: spec.id, version: spec.approvedVersion ?? spec.version ?? "1" }, null, 2),
+      output: "Approved requirement received.",
+      logs: ["[intake] accepted approved requirement", "[intake] routed → plan"],
+    },
+    {
+      key: "clarify",
+      status: "skipped",
+      startedAt: null,
+      durationSec: null,
+      input: "",
+      output: "Clarification happened on the requirement before approval.",
+      logs: ["[clarify] skipped"],
+    },
+    {
+      key: "plan",
+      status: "done",
+      startedAt: ts(4),
+      durationSec: 28,
+      input: spec.intent,
+      output: "Plan ready for a person to approve.",
+      logs: ["[plan] started", "[plan] waiting for approval"],
+      plan: {
+        summary: `Smallest FormFlow change for: ${spec.title}`,
+        filesToTouch: spec.contextFiles.slice(0, 3).map((path) => ({
+          path,
+          action: "modify" as const,
+          rationale: "Apply the approved requirement.",
+        })),
+        testsToAdd: spec.testCases.slice(0, 3).map((test) => test.title),
+        risks: [
+          {
+            description: "The change could affect a neighboring FormFlow screen.",
+            mitigation: "Keep the diff inside the approved scope.",
+          },
+        ],
+      },
+    },
+    {
+      key: "generate",
+      status: "pending",
+      startedAt: null,
+      durationSec: null,
+      input: "",
+      output: "",
+      logs: [],
+    },
+    {
+      key: "verify",
+      status: "pending",
+      startedAt: null,
+      durationSec: null,
+      input: "",
+      output: "",
+      logs: [],
+    },
+    {
+      key: "present",
+      status: "pending",
+      startedAt: null,
+      durationSec: null,
+      input: "",
+      output: "",
+      logs: [],
+    },
+  ];
+}
+
 function specFieldsFromSpec(spec: Spec, article?: KnowledgeArticle): SpecFields {
   if (article) return specFieldsFromArticle(article, spec);
   return {
@@ -268,8 +359,11 @@ function specFieldsFromSpec(spec: Spec, article?: KnowledgeArticle): SpecFields 
 
 export function RunsProvider({ children }: { children: ReactNode }) {
   const saved = typeof window === "undefined" ? null : readFactorySession();
-  const [runs, setRuns] = useState<Run[]>(() => saved?.runs ?? shiftDates(getRuns()));
-  const [specs, setSpecs] = useState<Spec[]>(() => saved?.specs ?? shiftDates(getSpecs()));
+  const seedRuns = (saved?.runs ?? shiftDates(getRuns())).map(remapClarifyingRun);
+  const [runs, setRuns] = useState<Run[]>(() => seedRuns);
+  const [specs, setSpecs] = useState<Spec[]>(() =>
+    (saved?.specs ?? shiftDates(getSpecs())).map((spec) => applyWorkflowStatus(spec, seedRuns))
+  );
   const [knowledgeOverlay, setKnowledgeOverlay] = useState<KnowledgeOverlay>(
     () => saved?.knowledge ?? {}
   );
@@ -427,59 +521,44 @@ export function RunsProvider({ children }: { children: ReactNode }) {
     [runs, specs]
   );
 
-  const addDraftFromSpec = useCallback(
+  const addRequirement = useCallback(
     (spec: Spec, requester?: Run["requester"]) => {
-      const id = `run-${Date.now()}`;
       const createdAt = new Date().toISOString();
-      const ready = isSpecReady(lintSpec(spec));
       const article = spec.basedOnArticleId
         ? findKnowledgeArticle(buildKnowledge(runs, specs), spec.basedOnArticleId)
         : undefined;
       const nextSpec: Spec = {
         ...spec,
         id: spec.id === "spec-draft" ? `spec-${Date.now()}` : spec.id,
-        status: ready ? "ready" : "draft",
-        runIds: [id],
+        status: "draft",
+        runIds: spec.runIds ?? [],
         basedOnArticleId: article?.id ?? spec.basedOnArticleId,
+        basedOnArticleVersion: article?.currentVersion ?? spec.basedOnArticleVersion,
+        livingMatchConfirmed: Boolean(article?.id ?? spec.basedOnArticleId),
+        newCapability: false,
+        authorName: requester?.name ?? spec.authorName,
+        version: spec.version ?? "1",
+        createdAt: spec.createdAt || createdAt,
         updatedAt: createdAt,
       };
-
-      const run: Run = {
-        id,
-        requestId: id,
-        title: nextSpec.title || "Untitled request",
-        plugin: getPlugin().name,
-        requester: requester ?? { name: "Alex Support", role: "support" },
-        status: ready ? "ready" : "draft",
-        currentStage: "intake",
-        repairAttempts: 0,
-        costUsd: 0,
-        durationSec: 0,
-        promptVersion: "1.3",
-        rulesVersion: "0.4",
-        model: "claude-sonnet-4",
-        createdAt,
-        spec: nextSpec.intent,
-        specFields: specFieldsFromSpec(nextSpec, article),
-        specId: nextSpec.id,
-        basedOnArticleId: nextSpec.basedOnArticleId,
-        stages: emptyStages(),
-      };
-
-      setRuns((prev) => [run, ...prev]);
       setSpecs((prev) => [nextSpec, ...prev]);
-      return run;
+      return nextSpec;
     },
     [runs, specs]
+  );
+
+  const addDraftFromSpec = useCallback(
+    (spec: Spec, requester?: Run["requester"]) => addRequirement(spec, requester),
+    [addRequirement]
   );
 
   const startChangeFromArticle = useCallback(
     (articleId: string) => {
       const article = findKnowledgeArticle(buildKnowledge(runs, specs), articleId);
       if (!article) return undefined;
-      return addDraftFromSpec(changeSpecFromArticle(article, getPlugin().name));
+      return addRequirement(requirementFromArticle(article, getPlugin().name));
     },
-    [addDraftFromSpec, runs, specs]
+    [addRequirement, runs, specs]
   );
 
   const ensureSpecForRun = useCallback(
@@ -510,56 +589,219 @@ export function RunsProvider({ children }: { children: ReactNode }) {
     setRuns((prev) =>
       prev.map((run) => {
         if (run.specId !== next.id && !next.runIds.includes(run.id)) return run;
-        if (run.status !== "draft" && run.status !== "ready") {
-          return run;
+        if (!isFactoryRun(run)) {
+          return {
+            ...run,
+            title: next.title || run.title,
+            spec: next.intent || run.spec,
+            basedOnArticleId: next.basedOnArticleId,
+            basedOnArticleVersion: next.basedOnArticleVersion,
+            livingMatchConfirmed: next.livingMatchConfirmed,
+            status: ready ? "ready" : "draft",
+          };
         }
-        return {
-          ...run,
-          title: next.title || run.title,
-          spec: next.intent || run.spec,
-          basedOnArticleId: next.basedOnArticleId,
-          basedOnArticleVersion: next.basedOnArticleVersion,
-          livingMatchConfirmed: next.livingMatchConfirmed,
-          status: ready ? "ready" : "draft",
-        };
+        return run;
       })
     );
   }, [knowledgeOverlay, runs, specs]);
 
   const sendToFactory = useCallback((runId: string) => {
-    const now = new Date().toISOString();
     const run = runs.find((item) => item.id === runId);
-    const spec = specs.find((item) => item.id === run?.specId || item.runIds.includes(runId));
-    if (!run || !spec) return;
+    if (run?.specId) requestFactoryRun(run.specId);
+  }, [runs]);
+
+  const submitRequirement = useCallback((specId: string, submittedBy: string) => {
+    const spec = specs.find((item) => item.id === specId);
+    if (!spec || spec.status !== "draft") return;
     const article = spec.basedOnArticleId
       ? findKnowledgeArticle(buildKnowledge(runs, specs, { overlays: knowledgeOverlay }), spec.basedOnArticleId)
       : undefined;
     if (!isSpecReady(lintSpec(spec, { article, requireMatchConfirm: true }))) return;
-    setRuns((prev) =>
-      prev.map((item) => {
-        if (item.id !== runId || (item.status !== "draft" && item.status !== "ready")) {
-          return item;
-        }
-        return {
-          ...item,
-          status: "clarifying",
-          currentStage: "clarify",
-          costUsd: 0.18,
-          durationSec: 30,
-          governingSpecVersion: spec.version ?? "1",
-          basedOnArticleId: spec.basedOnArticleId,
-          basedOnArticleVersion: spec.basedOnArticleVersion,
-          stages: buildClarifyThread(item.spec),
-        };
-      })
-    );
+    const now = new Date().toISOString();
     setSpecs((prev) =>
       prev.map((item) =>
-        item.id === spec.id
-          ? { ...item, status: "in_progress", frozenAt: now, updatedAt: now }
+        item.id === specId
+          ? {
+              ...item,
+              status: "awaiting_approval",
+              submittedAt: now,
+              submittedBy,
+              approvalNote: undefined,
+              updatedAt: now,
+            }
           : item
       )
     );
+  }, [knowledgeOverlay, runs, specs]);
+
+  const approveRequirement = useCallback((specId: string, approvedBy: string) => {
+    const spec = specs.find((item) => item.id === specId);
+    if (!spec || spec.status !== "awaiting_approval") return;
+    const now = new Date().toISOString();
+    const version = spec.version ?? "1";
+    const activeRun = latestFactoryRun(spec, runs);
+    const restart = Boolean(activeRun && !runHasEnded(activeRun));
+    setSpecs((prev) =>
+      prev.map((item) =>
+        item.id === specId
+          ? {
+              ...item,
+              status: restart ? "in_factory" : "approved",
+              approvedBy,
+              approvedAt: now,
+              approvedVersion: version,
+              frozenAt: now,
+              approvalNote: undefined,
+              revisions: [
+                ...(item.revisions ?? []),
+                {
+                  version,
+                  approvedAt: now,
+                  approvedBy,
+                  title: item.title,
+                  intent: item.intent,
+                },
+              ],
+              updatedAt: now,
+            }
+          : item
+      )
+    );
+    if (restart && activeRun) {
+      setRuns((prev) =>
+        prev.map((run) =>
+          run.id === activeRun.id
+            ? {
+                ...run,
+                status: "awaiting_plan",
+                currentStage: "plan",
+                governingSpecVersion: version,
+                spec: spec.intent,
+                title: spec.title,
+                stages: buildFactoryStages({ ...spec, approvedVersion: version }),
+              }
+            : run
+        )
+      );
+    }
+  }, [runs, specs]);
+
+  const sendRequirementBack = useCallback((specId: string, note: string) => {
+    const text = note.trim();
+    if (!text) return;
+    const now = new Date().toISOString();
+    setSpecs((prev) =>
+      prev.map((item) =>
+        item.id === specId && item.status === "awaiting_approval"
+          ? { ...item, status: "draft", approvalNote: text, frozenAt: undefined, updatedAt: now }
+          : item
+      )
+    );
+  }, []);
+
+  const closeRequirement = useCallback((specId: string, closedBy: string, reason: string) => {
+    const now = new Date().toISOString();
+    setSpecs((prev) =>
+      prev.map((item) =>
+        item.id === specId && (item.status === "draft" || item.status === "awaiting_approval")
+          ? {
+              ...item,
+              status: "closed",
+              closedBy,
+              closedAt: now,
+              closedReason: reason.trim() || "Closed by the engineering lead.",
+              updatedAt: now,
+            }
+          : item
+      )
+    );
+  }, []);
+
+  const reopenRequirement = useCallback((specId: string) => {
+    const now = new Date().toISOString();
+    setSpecs((prev) =>
+      prev.map((item) =>
+        item.id === specId && item.status === "closed"
+          ? { ...item, status: "draft", closedAt: undefined, closedBy: undefined, updatedAt: now }
+          : item
+      )
+    );
+  }, []);
+
+  const startRevision = useCallback((specId: string) => {
+    const spec = specs.find((item) => item.id === specId);
+    if (!spec || (spec.status !== "approved" && spec.status !== "in_factory")) return;
+    const now = new Date().toISOString();
+    const nextVersion = String(Number(spec.version ?? spec.approvedVersion ?? "1") + 1);
+    setSpecs((prev) =>
+      prev.map((item) =>
+        item.id === specId
+          ? {
+              ...item,
+              status: "draft",
+              version: nextVersion,
+              frozenAt: undefined,
+              submittedAt: undefined,
+              submittedBy: undefined,
+              updatedAt: now,
+            }
+          : item
+      )
+    );
+  }, [specs]);
+
+  const requestFactoryRun = useCallback((specId: string) => {
+    const spec = specs.find((item) => item.id === specId);
+    if (!spec || spec.status !== "approved") return undefined;
+    const active = latestFactoryRun(spec, runs);
+    if (active && !runHasEnded(active)) return active;
+    const now = new Date().toISOString();
+    const id = `run-${Date.now()}`;
+    const article = spec.basedOnArticleId
+      ? findKnowledgeArticle(buildKnowledge(runs, specs, { overlays: knowledgeOverlay }), spec.basedOnArticleId)
+      : undefined;
+    const run: Run = {
+      id,
+      requestId: spec.id,
+      title: spec.title,
+      plugin: getPlugin().name,
+      requester: {
+        name: spec.authorName ?? "Riley CTO",
+        role: "cto",
+      },
+      status: "awaiting_plan",
+      currentStage: "plan",
+      repairAttempts: 0,
+      costUsd: 0.18,
+      durationSec: 30,
+      promptVersion: "1.3",
+      rulesVersion: "0.4",
+      model: "claude-sonnet-4",
+      createdAt: now,
+      spec: spec.intent,
+      specFields: specFieldsFromSpec(spec, article),
+      specId: spec.id,
+      basedOnArticleId: spec.basedOnArticleId,
+      basedOnArticleVersion: spec.basedOnArticleVersion,
+      governingSpecVersion: spec.approvedVersion ?? spec.version ?? "1",
+      livingMatchConfirmed: spec.livingMatchConfirmed,
+      stages: buildFactoryStages(spec),
+    };
+    setRuns((prev) => [run, ...prev]);
+    setSpecs((prev) =>
+      prev.map((item) =>
+        item.id === spec.id
+          ? {
+              ...item,
+              status: "in_factory",
+              frozenAt: now,
+              runIds: item.runIds.includes(id) ? item.runIds : [...item.runIds, id],
+              updatedAt: now,
+            }
+          : item
+      )
+    );
+    return run;
   }, [knowledgeOverlay, runs, specs]);
 
   const rerunRequest = useCallback(
@@ -684,7 +926,7 @@ export function RunsProvider({ children }: { children: ReactNode }) {
             ? {
                 ...spec,
                 runIds: spec.runIds.includes(id) ? spec.runIds : [...spec.runIds, id],
-                status: "in_progress",
+                status: "in_factory",
                 updatedAt: now,
               }
             : spec
@@ -727,38 +969,20 @@ export function RunsProvider({ children }: { children: ReactNode }) {
     setSpecs((prev) =>
       prev.map((spec) =>
         spec.runIds.includes(id) || spec.id === runs.find((run) => run.id === id)?.specId
-          ? { ...spec, status: "verified", updatedAt: now }
+          ? spec.status === "draft" || spec.status === "awaiting_approval" || spec.status === "closed"
+            ? spec
+            : { ...spec, status: "approved", updatedAt: now }
           : spec
       )
     );
   }, [mergeBlockReason, runs]);
 
   const reviseSpec = useCallback((runId: string) => {
-    const now = new Date().toISOString();
     const run = runs.find((item) => item.id === runId);
     const spec = specs.find((item) => item.id === run?.specId || item.runIds.includes(runId));
-    if (!run || !spec) return;
-    const nextVersion = String(Number(spec.version ?? "1") + 1);
-    setSpecs((prev) =>
-      prev.map((item) =>
-        item.id === spec.id
-          ? { ...item, frozenAt: undefined, version: nextVersion, status: "draft", updatedAt: now }
-          : item
-      )
-    );
-    setRuns((prev) =>
-      prev.map((item) =>
-        item.id === runId
-          ? {
-              ...item,
-              status: "draft",
-              currentStage: "intake",
-              governingSpecVersion: undefined,
-            }
-          : item
-      )
-    );
-  }, [runs, specs]);
+    if (!spec) return;
+    startRevision(spec.id);
+  }, [runs, specs, startRevision]);
 
   const confirmLivingMatch = useCallback(
     (runId: string, articleId?: string, newCapability?: boolean) => {
@@ -940,12 +1164,21 @@ export function RunsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const cancelRun = useCallback((id: string) => {
+    const run = runs.find((item) => item.id === id);
     setRuns((prev) =>
-      prev.map((run) =>
-        run.id === id && run.status !== "merged" ? { ...run, status: "cancelled" as const } : run
+      prev.map((item) =>
+        item.id === id && item.status !== "merged" ? { ...item, status: "cancelled" as const } : item
       )
     );
-  }, []);
+    if (!run?.specId) return;
+    setSpecs((prev) =>
+      prev.map((spec) =>
+        spec.id === run.specId && spec.status === "in_factory"
+          ? { ...spec, status: "approved", updatedAt: new Date().toISOString() }
+          : spec
+      )
+    );
+  }, [runs]);
 
   const requestChanges = useCallback((id: string) => {
     setRuns((prev) =>
@@ -1062,10 +1295,18 @@ export function RunsProvider({ children }: { children: ReactNode }) {
       getKnowledgeForRequest,
       addRun,
       addDraftFromSpec,
+      addRequirement,
       startChangeFromArticle,
       ensureSpecForRun,
       updateSpec,
       sendToFactory,
+      submitRequirement,
+      approveRequirement,
+      sendRequirementBack,
+      closeRequirement,
+      reopenRequirement,
+      startRevision,
+      requestFactoryRun,
       reviseSpec,
       confirmLivingMatch,
       confirmKnowledge,
@@ -1103,10 +1344,18 @@ export function RunsProvider({ children }: { children: ReactNode }) {
       getKnowledgeForRequest,
       addRun,
       addDraftFromSpec,
+      addRequirement,
       startChangeFromArticle,
       ensureSpecForRun,
       updateSpec,
       sendToFactory,
+      submitRequirement,
+      approveRequirement,
+      sendRequirementBack,
+      closeRequirement,
+      reopenRequirement,
+      startRevision,
+      requestFactoryRun,
       reviseSpec,
       confirmLivingMatch,
       confirmKnowledge,

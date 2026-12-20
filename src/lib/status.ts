@@ -22,9 +22,10 @@ export const runStatusLabel: Record<RunStatus, string> = {
 
 export const specStatusLabel: Record<SpecStatus, string> = {
   draft: specStatusCopy.draft.label,
-  ready: specStatusCopy.ready.label,
-  in_progress: specStatusCopy.in_progress.label,
-  verified: specStatusCopy.verified.label,
+  awaiting_approval: specStatusCopy.awaiting_approval.label,
+  closed: specStatusCopy.closed.label,
+  approved: specStatusCopy.approved.label,
+  in_factory: specStatusCopy.in_factory.label,
 };
 
 export function runStatusClass(status: RunStatus): string {
@@ -54,13 +55,15 @@ export function runStatusClass(status: RunStatus): string {
 
 export function specStatusClass(status: SpecStatus): string {
   switch (status) {
-    case "ready":
-    case "verified":
+    case "approved":
       return "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 border-emerald-500/30";
     case "draft":
+    case "awaiting_approval":
       return "bg-amber-500/15 text-amber-900 dark:text-amber-300 border-amber-500/30";
-    case "in_progress":
+    case "in_factory":
       return "bg-sky-500/12 text-sky-800 dark:text-sky-300 border-sky-500/30";
+    case "closed":
+      return "bg-red-500/12 text-red-800 dark:text-red-300 border-red-500/30";
     default:
       return "bg-muted text-muted-foreground border-border";
   }

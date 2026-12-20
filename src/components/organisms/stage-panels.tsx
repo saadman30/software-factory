@@ -433,7 +433,7 @@ function VerifyPanel({ run, stage }: { run: Run; stage: Stage }) {
             <CardTitle className="text-sm">
               What “done” looks like{" "}
               <Link
-                href={`/requests/${run.id}?tab=requirements`}
+                href={run.specId ? `/requirements/${run.specId}` : "/requirements"}
                 className="font-normal text-primary underline-offset-2 hover:underline"
               >
                 View requirements

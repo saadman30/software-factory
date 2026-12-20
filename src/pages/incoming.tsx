@@ -12,7 +12,7 @@ import { PluginScope } from "@/components/molecules/plugin-scope";
 import { useFactory } from "@/providers/factory-provider";
 import { useRuns } from "@/providers/runs-provider";
 import { formatDateTime } from "@/lib/format";
-import { requestHref } from "@/lib/paths";
+import { paths } from "@/lib/paths";
 import type { IntakeItem } from "@/lib/ops-types";
 
 export function IncomingPage() {
@@ -26,7 +26,7 @@ export function IncomingPage() {
 function IncomingBody() {
   const { intake, acceptIntake, dismissIntake, restoreIntake, linkIntake, can, currentUser } =
     useFactory();
-  const { addRun, getRunById } = useRuns();
+  const { addRequirement, getRunById } = useRuns();
   const navigate = useNavigate();
   const [dismissId, setDismissId] = useState<string | null>(null);
   const [editing, setEditing] = useState<IntakeItem | null>(null);
@@ -36,21 +36,27 @@ function IncomingBody() {
   function convert(item: IntakeItem, spec: string) {
     const accepted = acceptIntake(item.id);
     if (!accepted) return;
-    const run = addRun({
-      requesterRole: currentUser.role,
-      requesterName: currentUser.name,
-      title: accepted.title,
-      spec,
-      specFields: {
-        whatUserSees: spec,
-        whatTheyExpect: accepted.title,
-        scenario: accepted.summary,
-        screenArea: "FormFlow",
-        urgency: "medium",
+    const requirement = addRequirement(
+      {
+        id: "spec-draft",
+        title: accepted.title,
+        plugin: "FormFlow",
+        status: "draft",
+        intent: spec,
+        scope: [accepted.summary || "FormFlow"],
+        nonGoals: [],
+        contextFiles: [],
+        acceptanceCriteria: [],
+        testCases: [],
+        openQuestions: [],
+        runIds: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       },
-    });
-    toast.success("Draft request created from intake");
-    navigate(requestHref(run.id, { tab: "requirements" }));
+      { name: currentUser.name, role: currentUser.role }
+    );
+    toast.success("Requirement created from intake");
+    navigate(paths.requirement(requirement.id));
   }
 
   return (
@@ -97,7 +103,7 @@ function IncomingBody() {
                   <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm">
                     <p>Possible duplicate of {duplicate.title}.</p>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <Button size="sm" variant="outline" nativeButton={false} render={<Link href={requestHref(duplicate.id)} />}>
+                      <Button size="sm" variant="outline" nativeButton={false} render={<Link href={paths.queueRun(duplicate.id)} />}>
                         Open existing
                       </Button>
                       <Button

@@ -515,6 +515,41 @@ export function buildKnowledge(
         livingMatchConfirmed: spec?.livingMatchConfirmed ?? latest.livingMatchConfirmed ?? Boolean(matchedId),
       });
     }
+
+    const linkedSpecIds = new Set(requestSpecs.map((item) => item.specId).filter(Boolean));
+    for (const spec of specs) {
+      if (linkedSpecIds.has(spec.id) || !spec.basedOnArticleId) continue;
+      const article = byId.get(spec.basedOnArticleId);
+      if (!article) continue;
+      const snapshot = snapshotFromSpec(spec);
+      const phase = spec.status === "draft" || spec.status === "awaiting_approval" || spec.status === "closed" ? "draft" : "proposed";
+      if (!article.relatedSpecIds.includes(spec.id)) article.relatedSpecIds.push(spec.id);
+      article.proposedChanges.push({
+        requestId: spec.id,
+        specId: spec.id,
+        runId: spec.id,
+        title: spec.title,
+        phase,
+        snapshot,
+        updatedAt: spec.updatedAt,
+      });
+      requestSpecs.push({
+        requestId: spec.id,
+        runId: spec.id,
+        specId: spec.id,
+        specVersion: spec.version,
+        articleId: article.id,
+        basedOnArticleVersion: spec.basedOnArticleVersion,
+        title: spec.title,
+        area: article.area,
+        phase,
+        snapshot,
+        requester: { name: spec.authorName ?? "Unknown", role: "support" },
+        createdAt: spec.createdAt,
+        updatedAt: spec.updatedAt,
+        livingMatchConfirmed: spec.livingMatchConfirmed,
+      });
+    }
   }
 
   for (const article of articles) {
@@ -677,7 +712,7 @@ export function applyArticleContext(spec: Spec, article: KnowledgeArticle): Spec
   };
 }
 
-export function changeSpecFromArticle(
+export function requirementFromArticle(
   article: KnowledgeArticle,
   plugin: string,
   specId = "spec-draft"

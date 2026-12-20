@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@/components/atoms/link";
-import { useNavigate, useParams } from "react-router";
-import { ArrowLeft, History, Library, PenLine, ScrollText } from "lucide-react";
+import { useParams } from "react-router";
+import { ArrowLeft, History, Library } from "lucide-react";
 import { toast } from "sonner";
 import { PageTemplate } from "@/components/templates/page-layout";
 import { EmptyState } from "@/components/molecules/empty-state";
@@ -26,9 +26,8 @@ const detailTabs = ["learn", "history", "requests"] as const;
 type DetailTab = (typeof detailTabs)[number];
 
 function KnowledgeDetail({ id }: { id: string }) {
-  const { getKnowledge, getKnowledgeArticle, startChangeFromArticle, confirmKnowledge, promoteDecision } = useRuns();
+  const { getKnowledge, getKnowledgeArticle, confirmKnowledge, promoteDecision } = useRuns();
   const { can, recordAudit, currentUser } = useFactory();
-  const navigate = useNavigate();
   const article = getKnowledgeArticle(id);
   const catalog = getKnowledge(article?.pluginId ?? "formflow");
   const [tab, setTab] = useTabParam(detailTabs, "learn");
@@ -57,16 +56,6 @@ function KnowledgeDetail({ id }: { id: string }) {
   const publishedRequests = relatedRequests.filter((item) => item.phase === "published");
   const openDraft = relatedRequests.find((item) => item.phase === "draft");
 
-  function writeNewSpec() {
-    if (!article) return;
-    const run = startChangeFromArticle(article.id);
-    if (!run) return;
-    toast.success("New spec started", {
-      description: `Write what should change on “${article.title}”, then send it to the factory.`,
-    });
-    navigate(`/requests/${run.id}?tab=requirements`);
-  }
-
   if (!article) {
     return (
       <PageTemplate>
@@ -75,8 +64,8 @@ function KnowledgeDetail({ id }: { id: string }) {
           title="Spec not found"
           description="That current spec is not in this FormFlow catalog."
           action={
-            <Button variant="outline" nativeButton={false} render={<Link href="/knowledge" />}>
-              Back to current specs
+            <Button variant="outline" nativeButton={false} render={<Link href="/specs" />}>
+              Back to specs
             </Button>
           }
         />
@@ -92,10 +81,10 @@ function KnowledgeDetail({ id }: { id: string }) {
           size="sm"
           className="-ml-2 gap-1.5 text-muted-foreground"
           nativeButton={false}
-          render={<Link href="/knowledge" />}
+          render={<Link href="/specs" />}
         >
           <ArrowLeft className="size-3.5" aria-hidden="true" />
-          Current specs
+          Specs
         </Button>
 
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -119,28 +108,16 @@ function KnowledgeDetail({ id }: { id: string }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={writeNewSpec} disabled={!can("edit_spec")}>
-              <PenLine className="size-3.5" aria-hidden="true" />
-              Write a new spec
-            </Button>
             <Button
               variant="outline"
               disabled={!can("publish_knowledge")}
               onClick={() => {
                 confirmKnowledge(article.id);
-                recordAudit("Confirmed current spec", article.id, `${article.title} ${article.currentVersion}`);
-                toast.success("Current spec confirmed");
+                recordAudit("Confirmed spec", article.id, `${article.title} ${article.currentVersion}`);
+                toast.success("Spec confirmed");
               }}
             >
               Confirm current
-            </Button>
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<Link href={`/new?from=${article.id}`} />}
-            >
-              <ScrollText className="size-3.5" aria-hidden="true" />
-              Describe a change
             </Button>
           </div>
         </div>
@@ -159,7 +136,7 @@ function KnowledgeDetail({ id }: { id: string }) {
               {unpublishedRequests.map((item) => (
                   <li key={item.requestId} className="flex flex-wrap items-center gap-2">
                     <Link
-                      href={`/requests/${item.runId}?tab=requirements`}
+                      href={item.specId ? `/requirements/${item.specId}` : "/requirements"}
                       className="font-medium text-primary hover:underline"
                     >
                       {item.title}
@@ -175,7 +152,7 @@ function KnowledgeDetail({ id }: { id: string }) {
                   variant="outline"
                   className="h-auto max-w-full whitespace-normal py-1.5 text-left"
                   nativeButton={false}
-                  render={<Link href={`/requests/${openDraft.runId}?tab=requirements`} />}
+                  render={<Link href={openDraft.specId ? `/requirements/${openDraft.specId}` : "/requirements"} />}
                 >
                   Continue draft “{openDraft.title}”
                 </Button>
@@ -184,7 +161,7 @@ function KnowledgeDetail({ id }: { id: string }) {
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Write a new spec or describe a change to propose the next version of this current behavior.
+            Specs are read-only here. Write a requirement and link it to this spec to propose the next version.
           </p>
         )}
 
@@ -299,10 +276,11 @@ function KnowledgeDetail({ id }: { id: string }) {
                         nativeButton={false}
                         render={
                           <Link
-                            href={`/requests/${
-                              relatedRequests.find((item) => item.requestId === selected.requestId)
-                                ?.runId ?? selected.requestId
-                            }`}
+                            href={
+                              relatedRequests.find((item) => item.requestId === selected.requestId)?.specId
+                                ? `/requirements/${relatedRequests.find((item) => item.requestId === selected.requestId)?.specId}`
+                                : "/requirements"
+                            }
                           />
                         }
                       >
@@ -341,7 +319,7 @@ function KnowledgeDetail({ id }: { id: string }) {
                             size="sm"
                             variant="outline"
                             nativeButton={false}
-                            render={<Link href={`/requests/${item.runId}?tab=requirements`} />}
+                            render={<Link href={item.specId ? `/requirements/${item.specId}` : "/requirements"} />}
                           >
                             Open request
                           </Button>
@@ -370,7 +348,7 @@ function KnowledgeDetail({ id }: { id: string }) {
                               size="sm"
                               variant="outline"
                               nativeButton={false}
-                              render={<Link href={`/requests/${item.runId}?tab=requirements`} />}
+                              render={<Link href={item.specId ? `/requirements/${item.specId}` : "/requirements"} />}
                             >
                               Open request
                             </Button>
@@ -407,7 +385,7 @@ function KnowledgeDetail({ id }: { id: string }) {
                 return (
                   <Link
                     key={relatedId}
-                    href={`/knowledge/${relatedId}`}
+                    href={`/specs/${relatedId}`}
                     className="rounded-md border border-border bg-muted/40 px-2 py-1 text-xs hover:bg-muted"
                   >
                     {related.title}

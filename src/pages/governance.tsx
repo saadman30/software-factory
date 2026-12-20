@@ -18,7 +18,7 @@ import type { FactoryPermission } from "@/lib/ops-types";
 const tabs = ["people", "security", "cost", "audit", "plugins"] as const;
 
 const permissionLabel: Record<string, string> = {
-  create_request: "Create a request",
+  create_request: "Write a requirement",
   answer_clarify: "Answer questions",
   approve_plan: "Approve a plan",
   review: "Review",
@@ -34,9 +34,10 @@ const permissionLabel: Record<string, string> = {
   rollback: "Roll back",
   kill_switch: "Stop the factory",
   view_audit: "Read the audit log",
-  edit_spec: "Draft a spec",
-  approve_spec: "Approve a spec",
-  publish_knowledge: "Publish knowledge",
+  edit_spec: "Write a requirement",
+  approve_spec: "Approve a requirement",
+  request_factory_run: "Request a factory run",
+  publish_knowledge: "Publish a spec",
 };
 
 const permissionOrder = Object.keys(permissionLabel) as FactoryPermission[];
@@ -209,7 +210,7 @@ export function GovernancePage() {
                   nativeButton={false}
                   render={
                     <Link
-                      href="/knowledge"
+                      href="/specs"
                       onClick={() => setSelectedPluginId(plugin.id)}
                     />
                   }

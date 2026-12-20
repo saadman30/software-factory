@@ -557,6 +557,21 @@ export function buildTrace(run: Run, options: BuildTraceOptions = {}): Trace {
       });
     }
 
+    if (stage.key === "plan" && run.status === "awaiting_plan") {
+      sink.add({
+        name: "factory.human.wait",
+        parent: stageSpan.spanId,
+        kind: "INTERNAL",
+        start: window.start,
+        end: null,
+        durationMs: window.durationMs,
+        status: { code: "UNSET" },
+        attributes: {
+          "factory.wait.reason": "plan_approval",
+        },
+      });
+    }
+
     if (stage.key === "generate" && (stage.diffs?.length || stage.status === "done")) {
       const patchMs = Math.max(1, Math.floor((window.durationMs ?? 1000) * 0.2));
       const patchStart = addMs(window.start, Math.max(0, (window.durationMs ?? patchMs) - patchMs));

@@ -2835,7 +2835,7 @@ export const SPECS: Spec[] = [
     id: "spec-001",
     title: "Add time zone line to form confirmation email",
     plugin: "FormFlow",
-    status: "verified",
+    status: "approved",
     intent:
       "Show the site time zone under the submission time in the form confirmation email so people are not confused about when they submitted.",
     scope: [
@@ -2937,7 +2937,7 @@ export const SPECS: Spec[] = [
     id: "spec-002",
     title: "Fix blank license settings screen when key is empty",
     plugin: "FormFlow",
-    status: "verified",
+    status: "approved",
     intent:
       "The License settings tab must always render a usable form when no license key has been saved, instead of a blank admin screen.",
     scope: [
@@ -3039,7 +3039,7 @@ export const SPECS: Spec[] = [
     id: "spec-003",
     title: "Rate limit FormFlow REST form submissions",
     plugin: "FormFlow",
-    status: "ready",
+    status: "awaiting_approval",
     intent:
       "Protect the public form submission REST endpoint from burst spam by returning 429 after too many requests from the same IP.",
     scope: [
@@ -3221,7 +3221,7 @@ export const SPECS: Spec[] = [
     id: "spec-005",
     title: "Harden entry lookup by email against SQL injection",
     plugin: "FormFlow",
-    status: "in_progress",
+    status: "in_factory",
     intent:
       "Stop interpolating raw submitter emails into SQL when loading form entries; use $wpdb->prepare and document who may call the lookup.",
     scope: [

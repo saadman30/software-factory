@@ -128,9 +128,9 @@ export function MetricsPage() {
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
           <Kpi label="Lead time to live" value={`${getDoraMetrics().leadTimeHours}h`} hint="Request to a healthy release" icon={Clock} href={paths.releases} />
           <Kpi label="Deploys per week" value={String(getDoraMetrics().deployFrequencyPerWeek)} icon={CircleCheck} href={paths.releases} />
-          <Kpi label="Change fail rate" value={formatPercent(getDoraMetrics().changeFailRate)} icon={ShieldAlert} href={`${paths.requests}?filter=failed`} />
+          <Kpi label="Change fail rate" value={formatPercent(getDoraMetrics().changeFailRate)} icon={ShieldAlert} href={`${paths.queue}?filter=failed`} />
           <Kpi label="Recovery time" value={`${getDoraMetrics().recoveryHours}h`} icon={RefreshCw} href={paths.releases} />
-          <Kpi label="Rework rate" value={formatPercent(getDoraMetrics().reworkRate)} icon={Pencil} href={`${paths.requests}?view=needs_review`} />
+          <Kpi label="Rework rate" value={formatPercent(getDoraMetrics().reworkRate)} icon={Pencil} href={`${paths.queue}?view=needs_review`} />
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -139,7 +139,7 @@ export function MetricsPage() {
             value={formatPercent(a.passRateFirstAttempt)}
             hint="Changes that passed checks without a repair"
             icon={CircleCheck}
-            href={`${paths.requests}?filter=done`}
+            href={`${paths.queue}?filter=done`}
           />
           <Kpi
             label="Average repair tries"
@@ -168,7 +168,7 @@ export function MetricsPage() {
             value={String(a.securityFindingsEscapedToReview)}
             hint="Should stay at 0. These slipped past the safety rules."
             icon={ShieldAlert}
-            href={`${paths.requests}?view=high_risk`}
+            href={`${paths.queue}?view=high_risk`}
           />
         </div>
 
@@ -310,14 +310,14 @@ export function MetricsPage() {
                   <ul className="space-y-1 text-sm">
                     {metrics.failuresByCheck.map((item) => (
                       <li key={item.check}>
-                        <Link href={`${paths.requests}?filter=failed`} className="hover:underline">
+                        <Link href={`${paths.queue}?filter=failed`} className="hover:underline">
                           {item.check} · {item.count} failed requests
                         </Link>
                       </li>
                     ))}
                     {metrics.failuresByCause.map((item) => (
                       <li key={item.cause}>
-                        <Link href={`${paths.requests}?filter=failed`} className="hover:underline">
+                        <Link href={`${paths.queue}?filter=failed`} className="hover:underline">
                           {item.cause} · {item.count} requests
                         </Link>
                       </li>
@@ -342,7 +342,7 @@ export function MetricsPage() {
                       {metrics.mostTriggeredRules.map((r) => (
                         <TableRow key={r.ruleId}>
                           <TableCell>
-                            <Link href={`${paths.requests}?filter=failed`} className="font-medium hover:underline">
+                            <Link href={`${paths.queue}?filter=failed`} className="font-medium hover:underline">
                               {r.ruleName}
                             </Link>
                             <div className="font-mono text-[11px] text-muted-foreground">

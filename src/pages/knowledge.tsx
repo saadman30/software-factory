@@ -101,16 +101,16 @@ function KnowledgeCatalog() {
     <PageTemplate
       header={
         <PageHeader
-          eyebrow={`${plugin?.name ?? "FormFlow"} · Current specs`}
+          eyebrow={`${plugin?.name ?? "FormFlow"} · Specs`}
           title={`How ${plugin?.name ?? "FormFlow"} works today`}
-          description="These current specs describe product behavior. A request can propose a change. Merge publishes the next version."
+          description="These specs describe product behavior. A requirement can propose an update. Merge publishes the next version."
           icon={<Library className="size-5" aria-hidden="true" />}
         />
       }
     >
         <section className="grid gap-3 sm:grid-cols-3" aria-label="Current spec summary">
           <SummaryStat
-            label="Current specs"
+            label="Specs"
             value={summary.current}
             hint="How the product works today"
             onClick={() => setTab("current")}
@@ -118,11 +118,11 @@ function KnowledgeCatalog() {
           <SummaryStat
             label="Unpublished changes"
             value={summary.unpublished}
-            hint="Proposed on requests. Current behavior stays until merge."
+            hint="Proposed on requirements. Current behavior stays until merge."
             onClick={() => setTab("requests")}
           />
           <SummaryStat
-            label="Published from requests"
+            label="Published from requirements"
             value={summary.publishedFromRequests}
             hint="Merged changes already written into a current spec"
             onClick={() => setTab("requests")}
@@ -188,7 +188,7 @@ function KnowledgeCatalog() {
           value={tab}
           onValueChange={(next) => setTab(next as KnowledgeTab)}
           items={[
-            { value: "current", label: "Current specs", count: filteredArticles.length },
+            { value: "current", label: "Specs", count: filteredArticles.length },
             { value: "requests", label: "Proposed changes", count: unpublishedRequests.length },
             { value: "glossary", label: "Glossary", count: hits.glossary.length },
             { value: "drift", label: "Drift", count: openDrift.length },
@@ -210,7 +210,7 @@ function KnowledgeCatalog() {
                   return (
                     <li key={article.id} className="surface-card px-4 py-4">
                       <Link
-                        href={`/knowledge/${article.id}`}
+                        href={`/specs/${article.id}`}
                         className="flex flex-col gap-3 hover-surface sm:flex-row sm:items-start sm:justify-between"
                       >
                         <div className="min-w-0 space-y-1.5">
@@ -240,7 +240,7 @@ function KnowledgeCatalog() {
                           {unpublished.map((item) => (
                             <li key={item.requestId}>
                               <Link
-                                href={`/requests/${item.runId}?tab=requirements`}
+                                href={item.specId ? `/requirements/${item.specId}` : "/requirements"}
                                 className="flex flex-wrap items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-muted/60"
                               >
                                 <span className="text-muted-foreground">Changes this spec:</span>
@@ -263,7 +263,7 @@ function KnowledgeCatalog() {
               <EmptyState
                 illustration={<EmptySearchArt />}
                 title="No matching proposed changes"
-                description="Draft and in-flight requests appear here until merge publishes them onto a current spec."
+                description="Requirements appear here until merge publishes them onto a spec."
               />
             ) : (
               <>
@@ -297,7 +297,7 @@ function KnowledgeCatalog() {
                     <p className="text-sm leading-relaxed text-muted-foreground">{term.definition}</p>
                     {term.articleId ? (
                       <Link
-                        href={`/knowledge/${term.articleId}`}
+                        href={`/specs/${term.articleId}`}
                         className="mt-1 inline-block text-xs font-medium text-primary hover:underline"
                       >
                         Open current spec
@@ -365,7 +365,7 @@ function RequestSpecGroups({
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-sm font-medium">Changes {group.title}</p>
               <Link
-                href={`/knowledge/${group.articleId}`}
+                href={`/specs/${group.articleId}`}
                 className="text-xs font-medium text-primary hover:underline"
               >
                 Open current spec
@@ -389,15 +389,15 @@ function RequestSpecGroups({
                       size="sm"
                       variant="outline"
                       nativeButton={false}
-                      render={<Link href={`/requests/${item.runId}?tab=requirements`} />}
+                      render={<Link href={item.specId ? `/requirements/${item.specId}` : "/requirements"} />}
                     >
-                      Open request
+                      Open requirement
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       nativeButton={false}
-                      render={<Link href={`/knowledge/${item.articleId}?from=${item.requestId}`} />}
+                      render={<Link href={`/specs/${item.articleId}`} />}
                     >
                       Open current spec
                     </Button>

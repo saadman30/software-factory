@@ -1,4 +1,4 @@
-/** Known FormFlow files the factory may name in a living or change spec. */
+/** Known FormFlow files the factory may name in a living spec or a requirement. */
 export const FORMFLOW_FILES = [
   "includes/Forms.php",
   "includes/class-formflow-plugin.php",

@@ -19,6 +19,7 @@ export type FactoryPermission =
   | "view_audit"
   | "edit_spec"
   | "approve_spec"
+  | "request_factory_run"
   | "publish_knowledge";
 
 export type FactoryUser = {

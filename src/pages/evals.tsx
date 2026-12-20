@@ -128,7 +128,7 @@ function EvalsBody() {
                   {item.livingSpecId
                     ? ` · living spec ${item.livingSpecId} @ ${item.livingSpecVersion}`
                     : ""}
-                  {item.changeSpecId ? ` · change spec ${item.changeSpecId} v${item.changeSpecVersion}` : ""}
+                  {item.changeSpecId ? ` · requirement ${item.changeSpecId} v${item.changeSpecVersion}` : ""}
                 </p>
               </div>
             </li>

@@ -81,10 +81,10 @@ export function Sidebar({
           size="lg"
           className="h-10 w-full justify-start gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
           nativeButton={false}
-          render={<Link href={paths.newRequest} onClick={onNavigate} />}
+          render={<Link href={paths.newRequirement} onClick={onNavigate} />}
         >
           <Plus className="size-4" aria-hidden="true" />
-          New request
+          Write requirements
         </Button>
         <Button
           variant="outline"

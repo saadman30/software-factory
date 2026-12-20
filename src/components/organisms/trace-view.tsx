@@ -117,7 +117,7 @@ export function TraceView({
               variant="outline"
               size="sm"
               nativeButton={false}
-              render={<Link href={`/requests/${trace.runId}?tab=trace`} />}
+              render={<Link href={`/queue/${trace.runId}?tab=trace`} />}
             >
               Open request
             </Button>

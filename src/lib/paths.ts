@@ -1,13 +1,15 @@
 export const paths = {
   home: "/",
-  requests: "/requests",
-  request: (id: string) => `/requests/${id}`,
+  requirements: "/requirements",
+  requirement: (id: string) => `/requirements/${id}`,
+  newRequirement: "/requirements/new",
   queue: "/queue",
+  queueRun: (id: string) => `/queue/${id}`,
   incoming: "/incoming",
-  knowledge: "/knowledge",
-  knowledgeArticle: (id: string) => `/knowledge/${id}`,
-  newRequest: "/new",
-  requirements: "/new/requirements",
+  specs: "/specs",
+  spec: (id: string) => `/specs/${id}`,
+  knowledge: "/specs",
+  knowledgeArticle: (id: string) => `/specs/${id}`,
   releases: "/releases",
   rules: "/rules",
   instructions: "/prompts",
@@ -19,11 +21,21 @@ export const paths = {
 } as const;
 
 export function requestHref(id: string, search?: Record<string, string | undefined>) {
-  if (!search) return paths.request(id);
+  if (!search) return paths.queueRun(id);
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(search)) {
     if (value) params.set(key, value);
   }
   const query = params.toString();
-  return query ? `${paths.request(id)}?${query}` : paths.request(id);
+  return query ? `${paths.queueRun(id)}?${query}` : paths.queueRun(id);
+}
+
+export function withSearch(path: string, search?: Record<string, string | undefined>) {
+  if (!search) return path;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) {
+    if (value) params.set(key, value);
+  }
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
 }

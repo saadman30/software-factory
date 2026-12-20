@@ -47,6 +47,7 @@ import {
 import { shiftDates } from "./clock";
 import { buildKnowledge, findKnowledgeArticle, findRequestSpec } from "./knowledge";
 import { hydrateRuns, hydrateSpecs } from "./hydrate";
+import { applyWorkflowStatus, remapClarifyingRun } from "./workflow";
 import { buildTrace, buildTraces, findTrace } from "./trace";
 import type {
   Incident,
@@ -77,8 +78,9 @@ export function getPlugin(): Plugin {
   return PLUGIN;
 }
 
-const HYDRATED_SPECS = hydrateSpecs(SPECS);
-const HYDRATED_RUNS = hydrateRuns(RUNS, HYDRATED_SPECS);
+const HYDRATED_SPECS_SEED = hydrateSpecs(SPECS);
+const HYDRATED_RUNS = hydrateRuns(RUNS, HYDRATED_SPECS_SEED).map(remapClarifyingRun);
+const HYDRATED_SPECS = HYDRATED_SPECS_SEED.map((spec) => applyWorkflowStatus(spec, HYDRATED_RUNS));
 
 export function getRuns(): Run[] {
   return HYDRATED_RUNS;

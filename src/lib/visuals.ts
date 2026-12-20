@@ -41,9 +41,10 @@ export const runStatusIcon: Record<RunStatus, LucideIcon> = {
 
 export const specStatusIcon: Record<SpecStatus, LucideIcon> = {
   draft: FilePen,
-  ready: CircleCheck,
-  in_progress: Loader,
-  verified: BadgeCheck,
+  awaiting_approval: CircleCheck,
+  closed: BadgeCheck,
+  approved: BadgeCheck,
+  in_factory: Loader,
 };
 
 export const stageIcon: Record<StageKey, LucideIcon> = {

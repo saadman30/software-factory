@@ -4,7 +4,7 @@ import {
   applyArticleContext,
   buildKnowledge,
   bumpVersion,
-  changeSpecFromArticle,
+  requirementFromArticle,
   findKnowledgeArticle,
   findRequestSpec,
   intakeFieldsFromArticle,
@@ -138,10 +138,10 @@ describe("knowledge helpers", () => {
 });
 
 describe("changing a living spec", () => {
-  it("seeds a new change spec from the current living spec", () => {
+  it("seeds a new requirement from the current living spec", () => {
     const article = findKnowledgeArticle(catalog, "kb-multistep");
     expect(article).toBeDefined();
-    const spec = changeSpecFromArticle(article!, "FormFlow");
+    const spec = requirementFromArticle(article!, "FormFlow");
     expect(spec.basedOnArticleId).toBe("kb-multistep");
     expect(spec.contextFiles).toEqual(article!.snapshot.contextFiles);
     expect(spec.scope).toEqual(article!.snapshot.scope);
@@ -153,7 +153,7 @@ describe("changing a living spec", () => {
   it("links a new request to the living spec it was written from", () => {
     const article = findKnowledgeArticle(catalog, "kb-multistep")!;
     const spec = {
-      ...changeSpecFromArticle(article, "FormFlow", "spec-change-1"),
+      ...requirementFromArticle(article, "FormFlow", "spec-change-1"),
       intent: "Show the remaining step count on the last page.",
       runIds: ["run-change-1"],
     };

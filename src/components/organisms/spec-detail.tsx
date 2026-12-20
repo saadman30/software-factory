@@ -5,17 +5,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardList,
-  Factory,
   FileCode2,
   FlaskConical,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/atoms/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/atoms/ui/tooltip";
 import { MonacoEditor } from "@/components/atoms/monaco-editor";
 import { StatusBadge } from "@/components/molecules/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
@@ -42,11 +36,13 @@ import {
 import type { Spec } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useFactory } from "@/providers/factory-provider";
+import { isUnapprovedStatus } from "@/lib/workflow";
+import { paths } from "@/lib/paths";
+import { Textarea } from "@/components/atoms/ui/textarea";
 
 export function SpecDetail({
   id,
   embedded = false,
-  runId,
 }: {
   id: string;
   embedded?: boolean;
@@ -58,27 +54,35 @@ export function SpecDetail({
     getKnowledgeForRequest,
     getKnowledgeArticle,
     updateSpec,
-    sendToFactory,
-    reviseSpec,
+    submitRequirement,
+    approveRequirement,
+    sendRequirementBack,
+    closeRequirement,
+    reopenRequirement,
+    startRevision,
+    requestFactoryRun,
     rebaseSpec,
-    confirmLivingMatch,
   } = useRuns();
-  const { can, recordAudit } = useFactory();
+  const { can, recordAudit, currentUser } = useFactory();
   const spec = getSpecById(id);
   const linkedRun = getRunForSpec(id);
   const knowledgeSpec = linkedRun
     ? getKnowledgeForRequest(linkedRun.requestId ?? linkedRun.id)
-    : undefined;
+    : spec
+      ? getKnowledgeForRequest(spec.id)
+      : undefined;
   const article =
     (spec?.basedOnArticleId ? getKnowledgeArticle(spec.basedOnArticleId) : undefined) ??
     (knowledgeSpec ? getKnowledgeArticle(knowledgeSpec.articleId) : undefined);
-  const frozen = Boolean(spec?.frozenAt) || (linkedRun != null && linkedRun.status !== "draft" && linkedRun.status !== "ready");
-  const canEdit = can("edit_spec") && !frozen;
-  const activeRunId = runId ?? linkedRun?.id;
-  const canSend =
-    Boolean(activeRunId) &&
-    (linkedRun?.status === "draft" || linkedRun?.status === "ready");
+  const unapproved = spec ? isUnapprovedStatus(spec.status) : false;
+  const canEdit =
+    Boolean(spec) &&
+    ((spec?.status === "draft" && can("edit_spec")) ||
+      (spec?.status === "awaiting_approval" && can("approve_spec")));
   const [tab, setTab] = useState("overview");
+  const [note, setNote] = useState("");
+  const listHref = paths.requirements;
+  const listLabel = "All requirements";
 
   const findings = useMemo(
     () => (spec ? lintSpec(spec, { article, requireMatchConfirm: true }) : []),
@@ -93,10 +97,10 @@ export function SpecDetail({
       <EmptyState
         illustration={<EmptyMissingArt />}
         title="Requirements not found"
-        description="These requirements are not in the current session. Go back to requests and open one from there."
+        description="These requirements are not in the current session. Go back to requirements and open one from there."
         action={
-          <Button variant="outline" nativeButton={false} render={<Link href="/requests" />}>
-            Back to requests
+          <Button variant="outline" nativeButton={false} render={<Link href={paths.requirements} />}>
+            Back to requirements
           </Button>
         }
       />
@@ -111,19 +115,20 @@ export function SpecDetail({
     updateSpec({ ...currentSpec, ...patch });
   }
 
-  function markReady() {
+  function handleSubmit() {
     if (!ready) return;
-    patchSpec({ status: "ready" });
-    toast.success("Marked ready", {
-      description: "This request can be sent to the factory.",
+    submitRequirement(currentSpec.id, currentUser.name);
+    recordAudit("Submitted requirement", currentSpec.id, currentSpec.title);
+    toast.success("Submitted for approval", {
+      description: "The engineering lead can approve, send back, or close this requirement.",
     });
   }
 
-  function handleSend() {
-    if (!ready || !activeRunId) return;
-    sendToFactory(activeRunId);
-    toast.success("Sent to factory", {
-      description: "The factory is asking a few follow-up questions.",
+  function handleApprove() {
+    approveRequirement(currentSpec.id, currentUser.name);
+    recordAudit("Approved requirement", currentSpec.id, currentSpec.title);
+    toast.success("Requirement approved", {
+      description: "This requirement is approved. Request a factory run when you are ready.",
     });
   }
 
@@ -154,16 +159,10 @@ export function SpecDetail({
     });
   }
 
-  const markReadyButton = (
-    <Button variant="outline" disabled={!ready} onClick={markReady}>
-      Mark as ready
-    </Button>
-  );
-
   const body = (
-    <>
+    <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-2">
+        <div className="min-w-0 flex-1 space-y-2">
           {embedded ? null : (
             <>
               <Button
@@ -171,16 +170,16 @@ export function SpecDetail({
                 size="sm"
                 className="-ml-2 gap-1.5 text-muted-foreground"
                 nativeButton={false}
-                render={<Link href="/requests" />}
+                render={<Link href={listHref} />}
               >
                 <ArrowLeft className="size-3.5" aria-hidden="true" />
-                All requests
+                {listLabel}
               </Button>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-pretty-heading text-3xl font-semibold tracking-tight sm:text-4xl">
                   {spec.title}
                 </h1>
-                <StatusBadge status={linkedRun?.status ?? spec.status} />
+                <StatusBadge status={spec.status} />
               </div>
             </>
           )}
@@ -188,7 +187,7 @@ export function SpecDetail({
             <p className="text-sm text-muted-foreground">
               Changes{" "}
               <Link
-                href={`/knowledge/${spec.basedOnArticleId ?? knowledgeSpec?.articleId}${
+                href={`/specs/${spec.basedOnArticleId ?? knowledgeSpec?.articleId}${
                   knowledgeSpec ? `?from=${knowledgeSpec.requestId}` : ""
                 }`}
                 className="font-medium text-primary hover:underline"
@@ -197,7 +196,7 @@ export function SpecDetail({
               </Link>
             </p>
           ) : null}
-          {canSend ? (
+          {unapproved && spec.status !== "closed" ? (
             <div
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium",
@@ -209,7 +208,7 @@ export function SpecDetail({
               {ready ? (
                 <>
                   <CheckCircle2 className="size-3.5" aria-hidden="true" />
-                  Ready to send to the factory
+                  Ready to submit for approval
                 </>
               ) : (
                 <>
@@ -220,63 +219,114 @@ export function SpecDetail({
             </div>
           ) : null}
         </div>
-        {canSend ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {ready ? (
-              markReadyButton
-            ) : (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <span className="inline-flex">
-                      {markReadyButton}
-                    </span>
-                  }
-                />
-                <TooltipContent className="max-w-xs">
-                  <ul className="list-disc space-y-0.5 pl-3 text-left">
-                    {blockers.map((b) => (
-                      <li key={b.id}>{b.message}</li>
-                    ))}
-                  </ul>
-                </TooltipContent>
-              </Tooltip>
-            )}
-            <Button disabled={!ready || !can("approve_spec")} onClick={handleSend}>
-              <Factory className="size-3.5" aria-hidden="true" />
-              Send to factory
+        <div className="flex flex-wrap items-center gap-2">
+          {spec.status === "draft" ? (
+            <Button disabled={!ready || !can("edit_spec")} onClick={handleSubmit}>
+              Submit for approval
             </Button>
-          </div>
-        ) : frozen && linkedRun && linkedRun.status !== "merged" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs text-muted-foreground">
-              Spec version {spec.version ?? "1"} is frozen
-              {linkedRun.governingSpecVersion ? ` as governing version ${linkedRun.governingSpecVersion}` : ""}.
-            </p>
+          ) : null}
+          {spec.status === "awaiting_approval" && can("approve_spec") ? (
+            <>
+              <Button onClick={handleApprove}>Approve requirement</Button>
+              <Button
+                variant="outline"
+                disabled={!note.trim()}
+                onClick={() => {
+                  sendRequirementBack(spec.id, note);
+                  recordAudit("Sent requirement back", spec.id, note);
+                  toast.message("Sent back for clarification");
+                }}
+              >
+                Send back
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  closeRequirement(spec.id, currentUser.name, note);
+                  recordAudit("Closed requirement", spec.id, note || spec.title);
+                  toast.message("Requirement closed");
+                }}
+              >
+                Close
+              </Button>
+            </>
+          ) : null}
+          {spec.status === "closed" && can("edit_spec") ? (
             <Button
-              variant="outline"
-              disabled={!can("edit_spec")}
               onClick={() => {
-                reviseSpec(linkedRun.id);
-                recordAudit("Revised spec", spec.id, `Version ${spec.version ?? "1"} unlocked`);
+                reopenRequirement(spec.id);
+                recordAudit("Reopened requirement", spec.id, spec.title);
+                toast.success("Requirement reopened");
               }}
             >
-              Revise spec
+              Reopen
             </Button>
-            {article && spec.basedOnArticleVersion && spec.basedOnArticleVersion !== article.currentVersion ? (
-              <Button variant="outline" onClick={() => rebaseSpec(spec.id)}>
-                Rebase onto {article.currentVersion}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
+          ) : null}
+          {spec.status === "approved" && can("request_factory_run") ? (
+            <Button
+              onClick={() => {
+                const run = requestFactoryRun(spec.id);
+                if (!run) return;
+                recordAudit("Requested factory run", spec.id, run.id);
+                toast.success("Factory run requested", {
+                  description: "Open Queue, then open the run.",
+                });
+              }}
+            >
+              Request factory run
+            </Button>
+          ) : null}
+          {(spec.status === "approved" || spec.status === "in_factory") && can("edit_spec") ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                startRevision(spec.id);
+                recordAudit("Started spec revision", spec.id, `Version ${spec.version ?? "1"}`);
+                toast.message("Revision started", {
+                  description: "This requirement stays on Requirements until it is approved again.",
+                });
+              }}
+            >
+              Start a new revision
+            </Button>
+          ) : null}
+          {article && spec.basedOnArticleVersion && spec.basedOnArticleVersion !== article.currentVersion ? (
+            <Button variant="outline" onClick={() => rebaseSpec(spec.id)}>
+              Rebase onto {article.currentVersion}
+            </Button>
+          ) : null}
+        </div>
       </div>
 
-      {canSend && !ready ? (
+      {spec.approvalNote ? (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
+          <p className="font-medium">Sent back for clarification</p>
+          <p className="mt-1 text-muted-foreground">{spec.approvalNote}</p>
+        </div>
+      ) : null}
+      {spec.status === "closed" ? (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm">
+          <p className="font-medium">Closed{spec.closedBy ? ` by ${spec.closedBy}` : ""}</p>
+          <p className="mt-1 text-muted-foreground">{spec.closedReason}</p>
+        </div>
+      ) : null}
+      {spec.status === "awaiting_approval" && can("approve_spec") ? (
+        <label className="block space-y-1.5 text-sm">
+          <span className="font-medium">Approval note</span>
+          <Textarea
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder="Required to send back. Optional when closing."
+            rows={2}
+          />
+        </label>
+      ) : null}
+
+      {unapproved && spec.status !== "closed" && !ready ? (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
           <p className="flex items-center gap-2 text-sm font-medium">
             <AlertTriangle className="size-4" aria-hidden="true" />
-            Finish these before sending
+            Finish these before submitting
           </p>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
             {blockers.map((b) => (
@@ -286,10 +336,10 @@ export function SpecDetail({
             ))}
           </ul>
         </div>
-      ) : canSend && ready ? (
+      ) : unapproved && ready && spec.status === "draft" ? (
         <div className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <p>These requirements are complete enough to send. Review the criteria and tests, then send this request to the factory when you are ready.</p>
+          <p>These requirements are complete. Submit them for engineering-lead approval.</p>
         </div>
       ) : null}
 
@@ -498,7 +548,7 @@ export function SpecDetail({
                       {spec.runIds.map((linkedId, index) => (
                         <Link
                           key={linkedId}
-                          href={`/requests/${linkedId}`}
+                          href={paths.queue}
                           className="rounded-md border border-border bg-muted/40 px-2 py-1 text-xs hover:bg-muted"
                         >
                           Run {index + 1}
@@ -560,23 +610,19 @@ export function SpecDetail({
               </section>
               {!spec.livingMatchConfirmed ? (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
-                  <p className="font-medium">Confirm the living-spec match</p>
+                  <p className="font-medium">Confirm the spec match</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {spec.basedOnArticleId ? (
                       <Button
                         size="sm"
-                        onClick={() => linkedRun && confirmLivingMatch(linkedRun.id, spec.basedOnArticleId)}
+                        disabled={!canEdit}
+                        onClick={() => patchSpec({ livingMatchConfirmed: true, frozenAt: undefined })}
                       >
-                        Confirm {spec.basedOnArticleId}
+                        Confirm {article?.title ?? spec.basedOnArticleId}
                       </Button>
-                    ) : null}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => linkedRun && confirmLivingMatch(linkedRun.id, undefined, true)}
-                    >
-                      New capability
-                    </Button>
+                    ) : (
+                      <p className="text-muted-foreground">Link a FormFlow spec before submitting.</p>
+                    )}
                   </div>
                 </div>
               ) : null}
@@ -598,7 +644,7 @@ export function SpecDetail({
             </SegmentPanel>
           </SegmentTabs>
       </div>
-    </>
+    </div>
   );
 
   return body;

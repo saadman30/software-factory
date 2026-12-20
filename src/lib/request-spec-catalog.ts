@@ -92,7 +92,7 @@ function spec(input: {
       {
         id: `${input.id}-oq-1`,
         question: "Does this change replace any current living-spec result?",
-        assumption: "Superseded living-spec criteria are listed on the change spec.",
+        assumption: "Superseded living-spec criteria are listed on the requirement.",
         resolved: true,
       },
     ],
@@ -106,7 +106,7 @@ export const REQUEST_SPEC_CATALOG: Spec[] = [
   spec({
     id: "spec-004-entries-tooltip",
     title: "Show form name on entries hover tooltip",
-    status: "verified",
+    status: "approved",
     intent: "Show the form name and the submit time together in the entries row tooltip.",
     scope: ["WP Admin → FormFlow → Entries", "Row tooltip"],
     nonGoals: ["Do not change compact or list view storage", "Do not export CSV"],
@@ -170,7 +170,7 @@ export const REQUEST_SPEC_CATALOG: Spec[] = [
   spec({
     id: "spec-005-csv",
     title: "Add CSV export for form entries",
-    status: "in_progress",
+    status: "in_factory",
     intent: "Add an Export CSV button that downloads the selected form’s entries, honoring active filters.",
     scope: ["WP Admin → FormFlow → Entries", "CSV download of visible columns"],
     nonGoals: ["Do not export other forms in the same file", "Do not add scheduled exports"],
@@ -233,7 +233,7 @@ export const REQUEST_SPEC_CATALOG: Spec[] = [
   spec({
     id: "spec-006-picker",
     title: "Hide unpublished forms from the form picker",
-    status: "in_progress",
+    status: "in_factory",
     intent: "Hide draft forms from the front-end picker unless an admin turns on Show unpublished forms.",
     scope: ["Front-end form picker shortcode", "Show unpublished forms setting"],
     nonGoals: ["Do not change the admin forms list", "Do not publish draft forms automatically"],
@@ -292,7 +292,7 @@ export const REQUEST_SPEC_CATALOG: Spec[] = [
   spec({
     id: "spec-007-progress",
     title: "Clarify multi-step form progress label wording",
-    status: "in_progress",
+    status: "in_factory",
     intent: "Change the multi-step progress label from “Step 2 / 4” to “Page 2 of 4”.",
     scope: ["Front-end multi-step form", "Progress label"],
     nonGoals: ["Do not make the label merchant-configurable", "Do not change Next and Back"],
@@ -352,7 +352,7 @@ export const REQUEST_SPEC_CATALOG: Spec[] = [
   spec({
     id: "spec-008-closed",
     title: "Block submissions when a form is closed",
-    status: "in_progress",
+    status: "in_factory",
     intent: "Reject submits on a Closed form and show a closed message on the embed.",
     scope: ["Form Closed flag", "Front-end embedded form"],
     nonGoals: ["Do not delete entries when a form is closed", "Do not change the Closed flag storage"],
@@ -411,7 +411,7 @@ export const REQUEST_SPEC_CATALOG: Spec[] = [
   spec({
     id: "spec-009-delete",
     title: "Fix fatal when deleting a form that still has entries",
-    status: "in_progress",
+    status: "in_factory",
     intent: "Delete a form and its entries without a PHP fatal, or block the delete with a clear admin notice.",
     scope: ["WP Admin → FormFlow → Forms", "Form delete"],
     nonGoals: ["Do not add a trash folder", "Do not change entry export"],
@@ -474,7 +474,7 @@ export const REQUEST_SPEC_CATALOG: Spec[] = [
   spec({
     id: "spec-010-spam",
     title: "Email admin when a FormFlow entry fails spam check",
-    status: "in_progress",
+    status: "in_factory",
     intent: "Email the site admin a short notice with the form name when a spam check fails.",
     scope: ["Admin notification email", "Spam check result"],
     nonGoals: ["Do not include submitter field values in the email", "Do not change visitor confirmation mail"],
@@ -537,7 +537,7 @@ export const REQUEST_SPEC_CATALOG: Spec[] = [
   spec({
     id: "spec-011-view",
     title: "Remember last-used entries view in admin",
-    status: "verified",
+    status: "approved",
     intent: "Remember each staff member’s last list or compact view on the Entries screen.",
     scope: ["WP Admin → FormFlow → Entries", "Per-user view preference"],
     nonGoals: ["Do not store the preference per site", "Do not export CSV"],
@@ -601,7 +601,7 @@ export const REQUEST_SPEC_CATALOG: Spec[] = [
   spec({
     id: "spec-012-upload-unit",
     title: "Add file-size unit toggle (MB/KB) on upload fields",
-    status: "in_progress",
+    status: "in_factory",
     intent: "Let staff choose MB or KB for upload limits and migrate existing values once.",
     scope: ["Form upload field", "Size limit label", "MB/KB unit toggle"],
     nonGoals: ["Do not virus-scan uploads", "Do not convert twice on later saves"],
@@ -664,7 +664,7 @@ export const REQUEST_SPEC_CATALOG: Spec[] = [
   spec({
     id: "spec-013-dedupe",
     title: "Stop double-sending FormFlow confirmation emails",
-    status: "in_progress",
+    status: "in_factory",
     intent: "Send one confirmation email per successful submission, including a double-click on submit.",
     scope: ["Form confirmation email", "Front-end form submit"],
     nonGoals: ["Do not add the site time zone in this change", "Do not change admin notification mail"],
@@ -727,7 +727,7 @@ export const REQUEST_SPEC_CATALOG: Spec[] = [
   spec({
     id: "spec-014-close-date",
     title: "Surface form close date on the embedded form",
-    status: "in_progress",
+    status: "in_factory",
     intent: "Show the close date on the embedded form before a visitor tries to submit.",
     scope: ["Front-end embedded form", "Close date"],
     nonGoals: ["Do not block submit in this change", "Do not change the Closed flag"],

@@ -25,9 +25,10 @@ import { cn } from "@/lib/utils";
 const statuses: Array<SpecStatus | "all"> = [
   "all",
   "draft",
-  "ready",
-  "in_progress",
-  "verified",
+  "awaiting_approval",
+  "closed",
+  "approved",
+  "in_factory",
 ];
 
 export function SpecsTable() {

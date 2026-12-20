@@ -9,10 +9,8 @@ import { RulesPage } from "@/pages/rules";
 import { SpecNewPage } from "@/pages/spec-new";
 import { KnowledgeDetailPage } from "@/pages/knowledge-detail";
 import { KnowledgePage } from "@/pages/knowledge";
-import { NewRunPage } from "@/pages/new-run";
 import { NotFoundPage } from "@/pages/not-found";
 import { RunDetailPage } from "@/pages/run-detail";
-import { RunsPage } from "@/pages/runs";
 import { TraceDetailPage } from "@/pages/trace-detail";
 import { TracesPage } from "@/pages/traces";
 import { QueuePage } from "@/pages/queue";
@@ -20,10 +18,14 @@ import { ReleasesPage } from "@/pages/releases";
 import { EvalsPage } from "@/pages/evals";
 import { GovernancePage } from "@/pages/governance";
 import { IncomingPage } from "@/pages/incoming";
+import { RequirementsPage } from "@/pages/requirements";
+import { RequirementDetailPage } from "@/pages/requirement-detail";
 import {
+  ChangeSpecRedirect,
+  ChangeSpecsRedirect,
+  LegacyRequestRedirect,
   SpecDetailRedirect,
   SpecNewRedirect,
-  SpecsRedirect,
 } from "@/pages/spec-redirects";
 
 function AppLayout() {
@@ -44,20 +46,26 @@ export default function App() {
       <Routes>
         <Route element={<AppLayout />}>
           <Route index element={<HomePage />} />
-          <Route path="requests" element={<RunsPage />} />
-          <Route path="requests/:id" element={<RunDetailPage />} />
-          <Route path="runs" element={<Navigate to="/requests" replace />} />
-          <Route path="runs/:id" element={<RunAlias />} />
+          <Route path="requirements" element={<RequirementsPage />} />
+          <Route path="requirements/new" element={<SpecNewPage />} />
+          <Route path="requirements/:id" element={<RequirementDetailPage />} />
+          <Route path="change-specs" element={<ChangeSpecsRedirect />} />
+          <Route path="change-specs/:id" element={<ChangeSpecRedirect />} />
           <Route path="queue" element={<QueuePage />} />
+          <Route path="queue/:id" element={<RunDetailPage />} />
+          <Route path="requests" element={<Navigate to="/requirements" replace />} />
+          <Route path="requests/:id" element={<LegacyRequestRedirect />} />
+          <Route path="runs" element={<Navigate to="/queue" replace />} />
+          <Route path="runs/:id" element={<RunAlias />} />
           <Route path="incoming" element={<IncomingPage />} />
           <Route path="releases" element={<ReleasesPage />} />
-          <Route path="knowledge" element={<KnowledgePage />} />
-          <Route path="knowledge/:id" element={<KnowledgeDetailPage />} />
-          <Route path="new" element={<NewRunPage />} />
-          <Route path="new/requirements" element={<SpecNewPage />} />
-          <Route path="specs" element={<SpecsRedirect />} />
+          <Route path="specs" element={<KnowledgePage />} />
+          <Route path="specs/:id" element={<KnowledgeDetailPage />} />
+          <Route path="knowledge" element={<Navigate to="/specs" replace />} />
+          <Route path="knowledge/:id" element={<KnowledgeAlias />} />
+          <Route path="new" element={<Navigate to="/requirements/new" replace />} />
+          <Route path="new/requirements" element={<Navigate to="/requirements/new" replace />} />
           <Route path="specs/new" element={<SpecNewRedirect />} />
-          <Route path="specs/:id" element={<SpecDetailRedirect />} />
           <Route path="rules" element={<RulesPage />} />
           <Route path="prompts" element={<PromptsPage />} />
           <Route path="performance" element={<MetricsPage />} />
@@ -76,5 +84,11 @@ export default function App() {
 function RunAlias() {
   const { id } = useParams();
   const location = useLocation();
-  return <Navigate to={`/requests/${id}${location.search}`} replace />;
+  return <Navigate to={`/queue/${id}${location.search}`} replace />;
+}
+
+function KnowledgeAlias() {
+  const { id } = useParams();
+  const location = useLocation();
+  return <Navigate to={`/specs/${id}${location.search}`} replace />;
 }

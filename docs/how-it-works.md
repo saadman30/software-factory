@@ -1,8 +1,8 @@
 # How Plugin Factory is intended to work
 
-Plugin Factory is an internal control panel that turns a plain-language change request into a checked pull request for **FormFlow**, a single WordPress plugin (conditional forms, multi-step surveys, and lead capture).
+Plugin Factory is an internal control panel that turns an approved requirement into a checked pull request for **FormFlow**, a single WordPress plugin (conditional forms, multi-step surveys, and lead capture).
 
-A support person, product manager, engineering lead, or developer describes what people see today and what they should see after the change. The factory asks clarifying questions, plans the work, writes the code, runs WordPress and security checks, and then hands a pull request to a human for review.
+Work starts as a **requirement**. Anyone signed in can write and clarify it, then submit it for approval. Only the engineering lead can approve, send back, edit-then-approve, or close it. Approval keeps the same requirement and URL. Only the engineering lead can request a factory run. The factory plans the work, writes the code, runs WordPress and security checks, and then hands a pull request to a human for review.
 
 The screens in this repository are a UI prototype of that product. They show the intended workflow, statuses, and review surfaces. Runtime behavior (models, GitHub, CI) is represented with typed mock data and in-session UI state.
 
@@ -16,11 +16,17 @@ Everything in the factory belongs to FormFlow:
 
 The factory is meant for people who can describe a product change in everyday language. Technical detail (files, diffs, check findings) is available on each request, but the default path is: describe the change, answer follow-ups, then review and merge.
 
-## Starting a request
+## Starting a requirement
 
-A request is the only work item. Structured requirements live on that request. A request can be run by the factory more than once. Each factory run keeps its own stages, checks, cost, and instruction/rule versions. Re-running never creates a second request.
+A requirement is the first work item. Every change is written as requirements against a FormFlow **spec**. Specs under `/specs` describe current product behavior and are read-only starting points: open Write requirements, link the spec, then clarify the draft.
 
-Work can start from a blank description, or from a **living spec** in Knowledge. Starting from a living spec is the usual path when the current behavior is already written down: open the spec, write a new change spec (or describe the change in plain language), then run that request. The request stays linked to the living spec. Merge publishes the next version.
+Incoming tickets convert into a requirement. The plain-language `/new` shortcut is gone.
+
+After the requirement is complete, a person submits it for approval. The engineering lead can approve it, send it back to draft with a note, edit it and approve, or close it. Closed requirements stay on the Requirements list and can be reopened.
+
+Approval does not start the factory, and it does not turn the requirement into a different kind of item. The engineering lead requests a factory run from the approved requirement. While that run is open, the requirement leaves the Requirements list. After the run ends, including merge, it returns and can be requested again.
+
+A later edit creates a new revision. The same item moves back to Requirements until the new revision is approved. If a run is already in progress, it keeps following the last approved revision until the new one is approved, then restarts from Plan.
 
 ### Change a living spec
 
@@ -240,7 +246,7 @@ Current specs is the place to learn FormFlow. It follows the usual software-fact
 
 Open a current spec at `/knowledge/:id`. How it works is the current snapshot. History compares a version with the one before it. Proposed changes shows every request that touched that capability.
 
-From that page a person can write a new change spec and run it. The Requests list and the request Requirements tab both name the current spec being changed. When the request is merged, its spec is published onto that current spec as the next version.
+From that page a person can write a new requirement against the current spec. When the factory run is merged, the approved requirement is published onto that current spec as the next version.
 
 ## Safety rules
 

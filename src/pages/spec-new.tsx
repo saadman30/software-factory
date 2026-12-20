@@ -16,6 +16,8 @@ import { getPlugin } from "@/lib/data";
 import { applyArticleContext } from "@/lib/knowledge";
 import { KnowledgeArticlePicker, KnowledgeSourceBanner } from "@/components/molecules/knowledge-source";
 import { useRuns } from "@/providers/runs-provider";
+import { useFactory } from "@/providers/factory-provider";
+import { paths } from "@/lib/paths";
 import {
   coverageSummary,
   addTestCase,
@@ -309,7 +311,8 @@ export function SpecNewPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const from = searchParams.get("from") ?? "";
-  const { addDraftFromSpec, getRunForSpec, getKnowledgeArticle } = useRuns();
+  const { addRequirement, getKnowledgeArticle } = useRuns();
+  const { currentUser } = useFactory();
   const [articleId, setArticleId] = useState(from);
   const article = articleId ? getKnowledgeArticle(articleId) : undefined;
   const steps = interviewSteps(article);
@@ -457,17 +460,17 @@ export function SpecNewPage() {
           icon={<ClipboardPen className="size-5" aria-hidden="true" />}
           description={
             article
-              ? `Write a new change spec against “${article.title}”, then run it on a draft request.`
-              : "Answer a few plain-language questions. The factory turns them into requirements on a draft request, with acceptance criteria and starter tests."
+              ? `Write a requirement against “${article.title}”. After it is clarified, submit it for approval.`
+              : "Link a FormFlow spec, then answer a few questions. The draft becomes a requirement you can clarify and submit for approval."
           }
           actions={
             <Button
               variant="outline"
               nativeButton={false}
-              render={<Link href={article ? `/new?from=${article.id}` : "/new"} />}
+              render={<Link href={paths.requirements} />}
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
-              Back to new request
+              Back to requirements
             </Button>
           }
         />
@@ -642,28 +645,27 @@ export function SpecNewPage() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button
+                  disabled={!article}
                   onClick={() => {
-                    const run = addDraftFromSpec(
-                      article ? applyArticleContext(draft, article) : draft
-                    );
-                    toast.success("Draft request saved", {
-                      description: "Requirements stay on this request until you send it.",
+                    if (!article) return;
+                    const requirement = addRequirement(applyArticleContext(draft, article), {
+                      name: currentUser.name,
+                      role: currentUser.role,
                     });
-                    navigate(`/requests/${run.id}?tab=requirements`);
+                    toast.success("Requirement saved", {
+                      description: "Clarify it, then submit it for approval.",
+                    });
+                    navigate(paths.requirement(requirement.id));
                   }}
                 >
-                  Save draft request
+                  Save requirement
                 </Button>
                 <Button
                   variant="outline"
                   nativeButton={false}
-                  render={
-                    <Link
-                      href={`/requests/${getRunForSpec("spec-003")?.id ?? "run-015"}?tab=requirements`}
-                    />
-                  }
+                  render={<Link href={paths.requirement("spec-003")} />}
                 >
-                  Open an example ready request
+                  Open an example requirement
                 </Button>
               </div>
             </div>
