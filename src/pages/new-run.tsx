@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Link } from "@/components/link";
+import { Link } from "@/components/atoms/link";
 import { useSearchParams } from "react-router";
 import { ArrowLeft, PenLine } from "lucide-react";
-import { PageBody, PageHeader } from "@/components/page-header";
-import { Card, CardContent } from "@/components/ui/card";
-import { IntakeForm } from "@/components/runs/intake-form";
-import { Button } from "@/components/ui/button";
+import { PageHeader, PageTemplate } from "@/components/templates/page-layout";
+import { Card, CardContent } from "@/components/atoms/ui/card";
+import { IntakeForm } from "@/components/organisms/intake-form";
+import { Button } from "@/components/atoms/ui/button";
 
 export function NewRunPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -28,24 +28,26 @@ export function NewRunPage() {
   }
 
   return (
-    <>
-      <PageHeader
-        eyebrow="Work"
-        title="New request"
-        description={
-          from
-            ? "Describe what should change on this living spec. The new request stays linked to it, and merge publishes the next version."
-            : "Describe a FormFlow change in plain language. The factory will ask follow-up questions, then plan, write, and check the change."
-        }
-        icon={<PenLine className="size-5" aria-hidden="true" />}
-        actions={
-          <Button variant="outline" nativeButton={false} render={<Link href="/runs" />}>
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
-            Back to requests
-          </Button>
-        }
-      />
-      <PageBody>
+    <PageTemplate
+      header={
+        <PageHeader
+          eyebrow="Work"
+          title="New request"
+          description={
+            from
+              ? "Describe what should change on this living spec. The new request stays linked to it, and merge publishes the next version."
+              : "Describe a FormFlow change in plain language. The factory will ask follow-up questions, then plan, write, and check the change."
+          }
+          icon={<PenLine className="size-5" aria-hidden="true" />}
+          actions={
+            <Button variant="outline" nativeButton={false} render={<Link href="/runs" />}>
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Back to requests
+            </Button>
+          }
+        />
+      }
+    >
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
           <div className="max-w-3xl space-y-3">
             <Card>
@@ -96,7 +98,6 @@ export function NewRunPage() {
             </Button>
           </aside>
         </div>
-      </PageBody>
-    </>
+    </PageTemplate>
   );
 }

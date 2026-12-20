@@ -1,12 +1,12 @@
-import { Link } from "@/components/link";
-import { EmptyState } from "@/components/empty-state";
-import { EmptyMissingArt } from "@/components/illustrations";
-import { PageBody } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
+import { Link } from "@/components/atoms/link";
+import { EmptyState } from "@/components/molecules/empty-state";
+import { EmptyMissingArt } from "@/components/atoms/illustrations";
+import { PageTemplate } from "@/components/templates/page-layout";
+import { Button } from "@/components/atoms/ui/button";
 
 export function NotFoundPage() {
   return (
-    <PageBody>
+    <PageTemplate>
       <EmptyState
         illustration={<EmptyMissingArt />}
         title="Page not found"
@@ -17,6 +17,6 @@ export function NotFoundPage() {
           </Button>
         }
       />
-    </PageBody>
+    </PageTemplate>
   );
 }

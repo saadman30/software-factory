@@ -1,5 +1,5 @@
 import { Navigate, useParams } from "react-router";
-import { useRuns } from "@/components/runs/runs-provider";
+import { useRuns } from "@/providers/runs-provider";
 
 export function SpecsRedirect() {
   return <Navigate to="/runs" replace />;

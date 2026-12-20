@@ -1,8 +1,13 @@
 import { useParams } from "react-router";
-import { SpecDetail } from "@/components/specs/spec-detail";
+import { SpecDetail } from "@/components/organisms/spec-detail";
+import { PageTemplate } from "@/components/templates/page-layout";
 
 export function SpecDetailPage() {
   const { id } = useParams();
   if (!id) return null;
-  return <SpecDetail id={id} />;
+  return (
+    <PageTemplate>
+      <SpecDetail id={id} />
+    </PageTemplate>
+  );
 }

@@ -77,6 +77,20 @@ These update React state and/or show toasts; nothing is persisted:
 - Save reviewer feedback on a run
 - Theme toggle (light, dark, or system; light by default)
 
+## Architecture
+
+Components follow atomic design:
+
+| Layer | Path | Role |
+| --- | --- | --- |
+| Atoms | `src/components/atoms` | Primitives: shadcn UI, brand marks, avatars, links, editors |
+| Molecules | `src/components/molecules` | Small composed controls such as status badges, empty states, and stat cards |
+| Organisms | `src/components/organisms` | Distinct sections such as the sidebar, request table, and trace waterfall |
+| Templates | `src/components/templates` | Page chrome: app shell, page header, and page template |
+| Pages | `src/pages` | Route screens that compose the layers above |
+
+Session providers live in `src/providers`. Pages import from `src/lib/data.ts`, not from mock data directly.
+
 ## Design notes
 
 - Guided product UI: plain-language labels, next-step banners, and a home overview

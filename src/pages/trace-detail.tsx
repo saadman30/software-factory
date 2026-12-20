@@ -1,12 +1,12 @@
 import { useParams } from "react-router";
-import { Link } from "@/components/link";
+import { Link } from "@/components/atoms/link";
 import { ArrowLeft } from "lucide-react";
-import { EmptyState } from "@/components/empty-state";
-import { EmptyMissingArt } from "@/components/illustrations";
-import { PageBody } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
-import { TraceView } from "@/components/traces/trace-view";
-import { useRuns } from "@/components/runs/runs-provider";
+import { EmptyState } from "@/components/molecules/empty-state";
+import { EmptyMissingArt } from "@/components/atoms/illustrations";
+import { PageTemplate } from "@/components/templates/page-layout";
+import { Button } from "@/components/atoms/ui/button";
+import { TraceView } from "@/components/organisms/trace-view";
+import { useRuns } from "@/providers/runs-provider";
 
 export function TraceDetailPage() {
   const { id } = useParams();
@@ -15,7 +15,7 @@ export function TraceDetailPage() {
 
   if (!trace) {
     return (
-      <PageBody>
+      <PageTemplate>
         <EmptyState
           illustration={<EmptyMissingArt />}
           title="Trace not found"
@@ -26,12 +26,12 @@ export function TraceDetailPage() {
             </Button>
           }
         />
-      </PageBody>
+      </PageTemplate>
     );
   }
 
   return (
-    <PageBody className="space-y-4">
+    <PageTemplate bodyClassName="space-y-4">
       <Button
         variant="ghost"
         size="sm"
@@ -43,6 +43,6 @@ export function TraceDetailPage() {
         All traces
       </Button>
       <TraceView key={trace.traceId} trace={trace} />
-    </PageBody>
+    </PageTemplate>
   );
 }

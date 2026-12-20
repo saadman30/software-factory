@@ -1,0 +1,768 @@
+import { useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import { Link } from "@/components/atoms/link";
+import { ArrowLeft, ClipboardPen, Send, SkipForward } from "lucide-react";
+import { toast } from "sonner";
+import { PageHeader, PageTemplate } from "@/components/templates/page-layout";
+import { Badge } from "@/components/atoms/ui/badge";
+import { Button } from "@/components/atoms/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/atoms/ui/card";
+import { Input } from "@/components/atoms/ui/input";
+import { Textarea } from "@/components/atoms/ui/textarea";
+import { SpecAcceptanceCriteriaEditor } from "@/components/organisms/criterion-editor";
+import { SpecTestCasesEditor } from "@/components/organisms/test-case-editor";
+import { SegmentPanel, SegmentTabs } from "@/components/molecules/segment-tabs";
+import { getPlugin } from "@/lib/data";
+import { applyArticleContext } from "@/lib/knowledge";
+import { KnowledgeArticlePicker, KnowledgeSourceBanner } from "@/components/molecules/knowledge-source";
+import { useRuns } from "@/providers/runs-provider";
+import {
+  coverageSummary,
+  addTestCase,
+  generateTestsFromScope,
+  getBlockingFindings,
+  isSpecReady,
+  lintSpec,
+} from "@/lib/spec";
+import type { KnowledgeArticle, Spec, SpecOpenQuestion } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+type ChatRole = "interviewer" | "user";
+
+interface ChatMessage {
+  id: string;
+  role: ChatRole;
+  text: string;
+}
+
+interface InterviewStep {
+  id: string;
+  question: string;
+  chips: string[];
+  apply: (spec: Spec, answer: string) => Spec;
+}
+
+const emptyDraft = (pluginName: string): Spec => ({
+  id: "spec-draft",
+  title: "Untitled draft",
+  plugin: pluginName,
+  status: "draft",
+  intent: "",
+  scope: [],
+  nonGoals: [],
+  contextFiles: [],
+  acceptanceCriteria: [],
+  testCases: [],
+  openQuestions: [],
+  runIds: [],
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+});
+
+const steps: InterviewStep[] = [
+  {
+    id: "intent",
+    question:
+      "In one sentence, what should a WordPress admin or form visitor notice after this ships?",
+    chips: [
+      "Show site time zone under form confirmation times",
+      "Stop blank License settings when key is empty",
+      "Rate-limit public form submission REST calls",
+    ],
+    apply: (spec, answer) => ({
+      ...spec,
+      title: answer,
+      intent: answer,
+      scope:
+        spec.scope.length > 0
+          ? spec.scope
+          : ["Relevant PHP templates / REST handlers for this change"],
+    }),
+  },
+  {
+    id: "negative",
+    question:
+      "What should happen on a negative path — empty input, missing key, or over-limit request?",
+    chips: [
+      "Show an inline admin notice and keep the form usable",
+      "Return HTTP 429 with Retry-After",
+      "Fall back to UTC and do not fatally error",
+    ],
+    apply: (spec, answer) => {
+      const acId = "ac-draft-neg";
+      const tcId = "tc-draft-neg";
+      return {
+        ...spec,
+        acceptanceCriteria: [
+          ...spec.acceptanceCriteria.filter((a) => a.id !== acId),
+          {
+            id: acId,
+            given: "A negative or invalid condition occurs",
+            when: "The affected screen or endpoint runs",
+            then: answer,
+            category: "negative",
+            priority: "must",
+            testCaseIds: [tcId],
+          },
+        ],
+        testCases: [
+          ...spec.testCases.filter((t) => t.id !== tcId),
+          {
+            id: tcId,
+            title: "Negative path behaves as specified",
+            level: "integration",
+            expectedResult: answer,
+            lastResult: "not_run",
+            source: "generated",
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: "security",
+    question:
+      "Any security boundary we must lock? Capability, nonce, or escaping?",
+    chips: [
+      "Require manage_options",
+      "Reject requests without a valid nonce",
+      "Escape all echoed labels with esc_html",
+    ],
+    apply: (spec, answer) => {
+      const acId = "ac-draft-sec";
+      const tcId = "tc-draft-sec";
+      return {
+        ...spec,
+        acceptanceCriteria: [
+          ...spec.acceptanceCriteria.filter((a) => a.id !== acId),
+          {
+            id: acId,
+            given: "A request lacks the required privilege or nonce",
+            when: "The handler runs",
+            then: answer,
+            category: "security",
+            priority: "must",
+            testCaseIds: [tcId],
+          },
+        ],
+        testCases: [
+          ...spec.testCases.filter((t) => t.id !== tcId),
+          {
+            id: tcId,
+            title: "Security boundary enforced",
+            level: "integration",
+            expectedResult: answer,
+            lastResult: "not_run",
+            source: "generated",
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: "edge",
+    question:
+      "Name one edge case (empty option, long string, guest checkout) we should cover.",
+    chips: [
+      "Empty or whitespace-only option values",
+      "Labels longer than 48 characters",
+      "Guest checkout still works with a nonce",
+    ],
+    apply: (spec, answer) => {
+      const acId = "ac-draft-edge";
+      const tcId = "tc-draft-edge";
+      const happyId = "ac-draft-happy";
+      const happyTc = "tc-draft-happy";
+      const without = spec.acceptanceCriteria.filter(
+        (a) => a.id !== acId && a.id !== happyId
+      );
+      const withoutTests = spec.testCases.filter(
+        (t) => t.id !== tcId && t.id !== happyTc
+      );
+      return {
+        ...spec,
+        nonGoals:
+          spec.nonGoals.length > 0
+            ? spec.nonGoals
+            : [
+                "Do not redesign unrelated screens",
+                "Do not change public APIs beyond this fix",
+              ],
+        acceptanceCriteria: [
+          ...without,
+          {
+            id: happyId,
+            given: "A normal WordPress user hits the happy path",
+            when: "They complete the primary action",
+            then: spec.intent || "The requested behavior is visible",
+            category: "happy_path",
+            priority: "must",
+            testCaseIds: [happyTc],
+          },
+          {
+            id: acId,
+            given: `Edge case: ${answer}`,
+            when: "The feature runs in that state",
+            then: "Behavior stays correct and the UI or API does not break",
+            category: "boundary",
+            priority: "should",
+            testCaseIds: [tcId],
+          },
+        ],
+        testCases: [
+          ...withoutTests,
+          {
+            id: happyTc,
+            title: "Happy path smoke",
+            level: "integration",
+            expectedResult: spec.intent || "Primary behavior works",
+            lastResult: "not_run",
+            source: "generated",
+          },
+          {
+            id: tcId,
+            title: `Edge: ${answer}`,
+            level: "unit",
+            expectedResult: "No fatal; expected fallback or truncation",
+            lastResult: "not_run",
+            source: "generated",
+          },
+        ],
+        openQuestions: [
+          {
+            id: "oq-draft-1",
+            question: "Any follow-up product decision still open?",
+            assumption: "Ship with the answers chosen in this interview.",
+            resolved: true,
+          } satisfies SpecOpenQuestion,
+        ],
+        contextFiles:
+          spec.contextFiles.length > 0
+            ? spec.contextFiles
+            : ["includes/… (to be filled from repo search)", "templates/…"],
+        status: "draft",
+      };
+    },
+  },
+];
+
+function applyAllSteps(base: Spec, answers: Record<string, string>): Spec {
+  let next = base;
+  for (const step of steps) {
+    const answer = answers[step.id];
+    if (answer) next = step.apply(next, answer);
+  }
+  return next;
+}
+
+function buildInterviewDraft(
+  pluginName: string,
+  request: string,
+  answers: Record<string, string>,
+  article?: KnowledgeArticle
+): Spec {
+  const base = emptyDraft(pluginName);
+  const next = {
+    ...base,
+    intent: request.trim() || base.intent,
+    title: request.trim() ? request.trim().slice(0, 80) : base.title,
+  };
+  if (request.trim() && !answers.intent) {
+    next.scope = ["Derived from the plain-language request"];
+  }
+  const drafted = applyAllSteps(next, answers);
+  return article ? applyArticleContext(drafted, article) : drafted;
+}
+
+export function SpecNewPage() {
+  const plugin = getPlugin();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const from = searchParams.get("from") ?? "";
+  const { addDraftFromSpec, getRunForSpec, getKnowledgeArticle } = useRuns();
+  const [articleId, setArticleId] = useState(from);
+  const article = articleId ? getKnowledgeArticle(articleId) : undefined;
+  const [request, setRequest] = useState("");
+  const [started, setStarted] = useState(false);
+  const [draftAnswer, setDraftAnswer] = useState("");
+  const [stepIndex, setStepIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [done, setDone] = useState(false);
+  const [authored, setAuthored] = useState<Spec | null>(null);
+  const [wizardStep, setWizardStep] = useState<"describe" | "questions" | "review">(
+    "describe"
+  );
+  const [reviewTab, setReviewTab] = useState("draft");
+
+  const interviewDraft = useMemo(
+    () => buildInterviewDraft(plugin.name, request, answers, article),
+    [answers, article, plugin.name, request]
+  );
+
+  function applyArticle(nextId: string) {
+    setArticleId(nextId);
+    const nextArticle = nextId ? getKnowledgeArticle(nextId) : undefined;
+    if (nextArticle) {
+      setAuthored((prev) => (prev ? applyArticleContext(prev, nextArticle) : prev));
+    }
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        if (nextId) params.set("from", nextId);
+        else params.delete("from");
+        return params;
+      },
+      { replace: true }
+    );
+  }
+
+  const draft = authored ?? interviewDraft;
+
+  const findings = useMemo(() => lintSpec(draft), [draft]);
+  const blockers = getBlockingFindings(findings);
+  const ready = isSpecReady(findings);
+  const coverage = coverageSummary(draft);
+
+  function startInterview() {
+    if (!request.trim()) {
+      toast.error("Describe the change first", {
+        description: "Write what people should notice after this ships.",
+      });
+      return;
+    }
+    setStarted(true);
+    setWizardStep("questions");
+    setMessages([
+      {
+        id: "m0",
+        role: "interviewer",
+        text: steps[0].question,
+      },
+    ]);
+  }
+
+  function pushAnswer(answer: string) {
+    const step = steps[stepIndex];
+    if (!step || done || !answer.trim()) return;
+    setDraftAnswer("");
+
+    const nextAnswers = { ...answers, [step.id]: answer };
+    setAnswers(nextAnswers);
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${step.id}`, role: "user", text: answer },
+    ]);
+
+    const nextIndex = stepIndex + 1;
+    if (nextIndex >= steps.length) {
+      setAuthored(buildInterviewDraft(plugin.name, request, nextAnswers, article));
+      setDone(true);
+      setWizardStep("review");
+      setStepIndex(nextIndex);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: "m-done",
+          role: "interviewer",
+          text: "The draft is structured enough to review. Check the requirements and tests, then save it.",
+        },
+      ]);
+      return;
+    }
+
+    setStepIndex(nextIndex);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `m-${steps[nextIndex].id}`,
+        role: "interviewer",
+        text: steps[nextIndex].question,
+      },
+    ]);
+  }
+
+  function skipToEnd() {
+    const seeded: Record<string, string> = {
+      intent:
+        answers.intent ??
+        (request.trim() || "Show a clearer empty state on the settings screen"),
+      negative:
+        answers.negative ??
+        "Show an inline admin notice and keep the form usable",
+      security: answers.security ?? "Require manage_options",
+      edge: answers.edge ?? "Empty or whitespace-only option values",
+    };
+    setStarted(true);
+    setAnswers(seeded);
+    setAuthored(buildInterviewDraft(plugin.name, request, seeded, article));
+    setDone(true);
+    setWizardStep("review");
+    setStepIndex(steps.length);
+    setMessages([
+      {
+        id: "m0",
+        role: "interviewer",
+        text: "Skipped the interview and filled a complete draft from defaults.",
+      },
+      ...steps.map((s) => ({
+        id: `u-${s.id}`,
+        role: "user" as const,
+        text: seeded[s.id],
+      })),
+      {
+        id: "m-done",
+        role: "interviewer",
+          text: "You can still edit the request text; readiness updates as you review the draft.",
+      },
+    ]);
+  }
+
+  const currentStep = started && !done ? steps[stepIndex] : null;
+
+  return (
+    <PageTemplate
+      header={
+        <PageHeader
+          eyebrow="Work"
+          title="Write requirements"
+          icon={<ClipboardPen className="size-5" aria-hidden="true" />}
+          description={
+            article
+              ? `Write a new change spec against “${article.title}”, then run it on a draft request.`
+              : "Answer a few plain-language questions. The factory turns them into requirements on a draft request, with acceptance criteria and starter tests."
+          }
+          actions={
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href={article ? `/new?from=${article.id}` : "/new"} />}
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Back to new request
+            </Button>
+          }
+        />
+      }
+    >
+        <ol className="grid gap-2 sm:grid-cols-3">
+          {(
+            [
+              ["describe", "1. Describe"],
+              ["questions", "2. Questions"],
+              ["review", "3. Review draft"],
+            ] as const
+          ).map(([key, label]) => {
+            const reachable =
+              key === "describe" ||
+              (key === "questions" && started) ||
+              (key === "review" && done);
+            const active = wizardStep === key;
+            return (
+              <li key={key}>
+                <button
+                  type="button"
+                  disabled={!reachable}
+                  onClick={() => reachable && setWizardStep(key)}
+                  className={cn(
+                    "flex h-10 w-full items-center rounded-lg border px-3 text-sm",
+                    active
+                      ? "border-primary bg-primary/5 font-medium"
+                      : "border-border bg-card text-muted-foreground",
+                    !reachable && "opacity-50"
+                  )}
+                >
+                  {label}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+
+        {article ? (
+          <KnowledgeSourceBanner articleId={article.id} action="change" />
+        ) : (
+          <KnowledgeArticlePicker value={articleId} onChange={applyArticle} />
+        )}
+
+        {wizardStep === "describe" ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Describe the change</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                One or two sentences is enough. You can refine details in the questions that follow.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <label className="block space-y-1.5 text-sm">
+                <span className="font-medium">What should people notice after this ships?</span>
+                <Textarea
+                  value={request}
+                  onChange={(e) => setRequest(e.target.value)}
+                  rows={5}
+                  placeholder="Example: When the license key is empty, Settings → License shows a blank screen…"
+                />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  onClick={() => {
+                    if (done) setWizardStep("review");
+                    else if (started) setWizardStep("questions");
+                    else startInterview();
+                  }}
+                >
+                  {done ? "Review the draft" : started ? "Continue the questions" : "Start the questions"}
+                </Button>
+                <Button variant="outline" onClick={skipToEnd}>
+                  <SkipForward className="size-3.5" aria-hidden="true" />
+                  Use example answers
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {wizardStep === "questions" ? (
+          <Card className="flex min-h-[420px] flex-col">
+            <CardHeader className="flex-row items-center justify-between space-y-0">
+              <div>
+                <CardTitle>Answer the questions</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {started && !done
+                    ? `Question ${stepIndex + 1} of ${steps.length}. Pick a suggestion or type your own answer.`
+                    : "Pick a suggestion or type your own answer."}
+                </p>
+              </div>
+              {started && !done ? (
+                <Button size="sm" variant="outline" onClick={skipToEnd}>
+                  Skip remaining
+                </Button>
+              ) : null}
+            </CardHeader>
+            <CardContent className="flex flex-1 flex-col gap-3">
+              <div className="flex-1 space-y-2 overflow-y-auto rounded-xl border border-border bg-muted/20 p-3">
+                {messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={cn(
+                      "max-w-[90%] rounded-lg px-3 py-2 text-sm",
+                      m.role === "interviewer"
+                        ? "border border-border bg-background"
+                        : "ml-auto bg-primary text-primary-foreground"
+                    )}
+                  >
+                    {m.text}
+                  </div>
+                ))}
+              </div>
+              {currentStep ? (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {currentStep.chips.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => pushAnswer(chip)}
+                        className="rounded-full border border-border bg-background px-3 py-1.5 text-xs hover:bg-muted"
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                  <form
+                    className="flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      pushAnswer(draftAnswer);
+                    }}
+                  >
+                    <Input
+                      value={draftAnswer}
+                      onChange={(e) => setDraftAnswer(e.target.value)}
+                      placeholder="Or type your own answer…"
+                      aria-label="Your answer"
+                      className="h-10"
+                    />
+                    <Button type="submit" disabled={!draftAnswer.trim()}>
+                      <Send className="size-3.5" aria-hidden="true" />
+                      Send
+                    </Button>
+                  </form>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {wizardStep === "review" ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-semibold">Review the draft</h2>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    ready
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                      : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                  )}
+                >
+                  {ready
+                    ? "Ready"
+                    : `${blockers.length} item${blockers.length === 1 ? "" : "s"} left`}
+                </Badge>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  onClick={() => {
+                    const run = addDraftFromSpec(
+                      article ? applyArticleContext(draft, article) : draft
+                    );
+                    toast.success("Draft request saved", {
+                      description: "Requirements stay on this request until you send it.",
+                    });
+                    navigate(`/runs/${run.id}?tab=requirements`);
+                  }}
+                >
+                  Save draft request
+                </Button>
+                <Button
+                  variant="outline"
+                  nativeButton={false}
+                  render={
+                    <Link
+                      href={`/runs/${getRunForSpec("spec-003")?.id ?? "run-015"}?tab=requirements`}
+                    />
+                  }
+                >
+                  Open an example ready request
+                </Button>
+              </div>
+            </div>
+
+            <SegmentTabs
+              value={reviewTab}
+              onValueChange={setReviewTab}
+              items={[
+                { value: "draft", label: "Draft" },
+                { value: "tests", label: "Tests" },
+                { value: "readiness", label: "Readiness" },
+              ]}
+            >
+              <SegmentPanel value="draft" className="space-y-6">
+                <section className="overflow-hidden rounded-xl border border-border bg-card shadow-soft">
+                  <div className="space-y-1 px-4 py-4 sm:px-5">
+                    <div className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                      Title
+                    </div>
+                    <div className="font-medium">{draft.title}</div>
+                  </div>
+                  <div className="space-y-1 border-t border-border/70 px-4 py-4 sm:px-5">
+                    <div className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                      Goal
+                    </div>
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      {draft.intent || "Waiting for the request or interview…"}
+                    </p>
+                  </div>
+                  <div className="grid border-t border-border/70 sm:grid-cols-2">
+                    <div className="space-y-2 px-4 py-4 sm:px-5">
+                      <div className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                        In scope
+                      </div>
+                      {draft.scope.length ? (
+                        <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
+                          {draft.scope.map((s) => (
+                            <li key={s}>{s}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">—</p>
+                      )}
+                    </div>
+                    <div className="space-y-2 border-t border-border/70 px-4 py-4 sm:border-t-0 sm:border-l sm:px-5">
+                      <div className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                        Out of scope
+                      </div>
+                      {draft.nonGoals.length ? (
+                        <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
+                          {draft.nonGoals.map((s) => (
+                            <li key={s}>{s}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          Add at least one out-of-scope item before this can be ready.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </section>
+                <SpecAcceptanceCriteriaEditor
+                  spec={draft}
+                  findings={findings}
+                  onChange={setAuthored}
+                  onAddTest={(acId) => {
+                    setAuthored((prev) => {
+                      const current = prev ?? draft;
+                      const ac = current.acceptanceCriteria.find(
+                        (c) => c.id === acId
+                      );
+                      return addTestCase(current, {
+                        title: ac
+                          ? `Test: ${ac.then.slice(0, 72)}`
+                          : "New test",
+                        level:
+                          ac?.category === "security" ? "security" : "unit",
+                        expectedResult: ac?.then ?? "",
+                        criterionIds: [acId],
+                      });
+                    });
+                    setReviewTab("tests");
+                  }}
+                />
+              </SegmentPanel>
+              <SegmentPanel value="tests">
+                <SpecTestCasesEditor
+                  spec={draft}
+                  onChange={setAuthored}
+                  onGenerateFromScope={() =>
+                    setAuthored((prev) =>
+                      generateTestsFromScope(prev ?? draft)
+                    )
+                  }
+                />
+              </SegmentPanel>
+              <SegmentPanel value="readiness" className="space-y-2 text-sm">
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Criteria with tests</span>
+                  <span className="tabular-nums">
+                    {coverage.covered} of {coverage.total}
+                  </span>
+                </div>
+                {blockers.length === 0 ? (
+                  <p className="text-sm text-emerald-700 dark:text-emerald-400">
+                    Nothing is blocking this draft. You can mark it ready after saving.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {blockers.map((f) => (
+                      <li
+                        key={f.id}
+                        className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-xs"
+                      >
+                        <div className="font-medium text-amber-800 dark:text-amber-300">
+                          {f.message}
+                        </div>
+                        <div className="text-muted-foreground">{f.suggestion}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </SegmentPanel>
+            </SegmentTabs>
+          </div>
+        ) : null}
+    </PageTemplate>
+  );
+}

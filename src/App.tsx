@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import { BrowserRouter, Outlet, Route, Routes } from "react-router";
-import { ThemeProvider } from "@/components/theme-provider";
-import { AppShell } from "@/components/layout/app-shell";
-import { HomePage } from "@/components/home/home-page";
-import { MetricsPageClient } from "@/components/metrics/metrics-page";
-import { PromptsPageClient } from "@/components/prompts/prompts-page";
-import { RulesPageClient } from "@/components/rules/rules-page";
-import { SpecNewPage } from "@/components/specs/spec-new";
+import { ThemeProvider } from "@/providers/theme-provider";
+import { AppShell } from "@/components/templates/app-shell";
+import { HomePage } from "@/pages/home";
+import { MetricsPage } from "@/pages/metrics";
+import { PromptsPage } from "@/pages/prompts";
+import { RulesPage } from "@/pages/rules";
+import { SpecNewPage } from "@/pages/spec-new";
 import { KnowledgeDetailPage } from "@/pages/knowledge-detail";
 import { KnowledgePage } from "@/pages/knowledge";
 import { NewRunPage } from "@/pages/new-run";
@@ -56,9 +56,9 @@ export default function App() {
           <Route path="specs" element={<SpecsRedirect />} />
           <Route path="specs/new" element={<SpecNewRedirect />} />
           <Route path="specs/:id" element={<SpecDetailRedirect />} />
-          <Route path="rules" element={<RulesPageClient />} />
-          <Route path="prompts" element={<PromptsPageClient />} />
-          <Route path="metrics" element={<MetricsPageClient />} />
+          <Route path="rules" element={<RulesPage />} />
+          <Route path="prompts" element={<PromptsPage />} />
+          <Route path="metrics" element={<MetricsPage />} />
           <Route path="evals" element={<EvalsPage />} />
           <Route path="governance" element={<GovernancePage />} />
           <Route path="traces" element={<TracesPage />} />
