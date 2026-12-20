@@ -16,8 +16,7 @@ import { buildRunOps, slaLabel } from "@/lib/ops";
 import { requestHref } from "@/lib/paths";
 import type { Run } from "@/lib/types";
 
-const RUNNING = ["planning", "generating", "verifying", "clarifying"];
-const WAITING = ["awaiting_plan", "paused", "needs_human", "passed", "failed"];
+const RUNNING = ["planning", "generating", "verifying", "paused"];
 const CONCURRENCY = 3;
 
 export function QueuePage() {
@@ -33,9 +32,8 @@ function QueueBody() {
   const { can, recordAudit, factoryStopped } = useFactory();
   const [cancelId, setCancelId] = useState<string | null>(null);
   const latest = groupRequests(runs).map((group) => group.latest);
-  const running = latest.filter((run) => RUNNING.includes(run.status) && run.status !== "clarifying");
+  const running = latest.filter((run) => RUNNING.includes(run.status));
   const queued = latest.filter((run) => run.status === "clarifying" || run.status === "ready");
-  const waiting = latest.filter((run) => WAITING.includes(run.status));
 
   return (
     <PageTemplate
@@ -43,7 +41,7 @@ function QueueBody() {
         <PageHeader
           eyebrow="Work"
           title="Queue"
-          description="Running factory jobs, queued work, and items waiting on a person."
+          description="Running factory jobs and queued work."
           icon={<ListOrdered className="size-5" aria-hidden="true" />}
         />
       }
@@ -79,19 +77,6 @@ function QueueBody() {
         onResume={() => undefined}
         onCancel={setCancelId}
       />
-      <QueueSection
-        title="Waiting on a person"
-        runs={waiting}
-        empty="No request is waiting on a person."
-        canOperate={can("operate_queue")}
-        waiting
-        onPause={() => undefined}
-        onResume={(id) => {
-          resumeRun(id);
-          recordAudit("Resumed request", id, "Queue resume");
-        }}
-        onCancel={setCancelId}
-      />
 
       <ConfirmDialog
         open={cancelId !== null}
@@ -117,7 +102,6 @@ function QueueSection({
   empty,
   canOperate,
   queued,
-  waiting,
   onPause,
   onResume,
   onCancel,
@@ -127,7 +111,6 @@ function QueueSection({
   empty: string;
   canOperate: boolean;
   queued?: boolean;
-  waiting?: boolean;
   onPause: (id: string) => void;
   onResume: (id: string) => void;
   onCancel: (id: string) => void;
@@ -147,14 +130,8 @@ function QueueSection({
               ? run.status === "clarifying"
                 ? "Waiting for answers"
                 : `Queued · position ${index + 1}`
-              : waiting
-                ? run.status === "awaiting_plan"
-                  ? "Waiting for plan approval"
-                  : run.status === "passed"
-                    ? "Waiting for review"
-                    : run.status === "paused"
-                      ? "Paused by a person"
-                      : "Waiting on a decision"
+              : run.status === "paused"
+                ? "Paused by a person"
                 : "Running now";
             return (
               <li key={run.id} className={index > 0 ? "border-t border-border" : ""}>
@@ -179,12 +156,6 @@ function QueueSection({
                     {run.status === "clarifying" ? (
                       <Button size="sm" nativeButton={false} render={<Link href={requestHref(run.id, { tab: "work", stage: "clarify" })} />}>
                         Answer
-                      </Button>
-                    ) : waiting ? (
-                      <Button size="sm" nativeButton={false} render={<Link href={requestHref(run.id, run.status === "passed" || run.status === "failed" || run.status === "needs_human" ? { tab: "review" } : { tab: "work", stage: run.currentStage })} />}>
-                        {run.status === "awaiting_plan"
-                          ? "Approve plan"
-                          : "Review"}
                       </Button>
                     ) : null}
                     {canOperate ? (

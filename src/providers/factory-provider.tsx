@@ -117,10 +117,7 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
   const [releases, setReleases] = useState(getReleases);
   const [rollouts, setRollouts] = useState(getPackRollouts);
   const [ruleDrafts, setRuleDrafts] = useState<{ incidentId: string; name: string }[]>([]);
-  const [selectedPluginId, setSelectedPluginIdState] = useState(() => {
-    if (typeof window === "undefined") return "formflow";
-    return sessionStorage.getItem("factory-plugin") ?? "formflow";
-  });
+  const [selectedPluginId, setSelectedPluginIdState] = useState("formflow");
   const [watchedIds, setWatchedIds] = useState<string[]>(readWatched);
   const costPolicy = getCostPolicy();
 
@@ -155,8 +152,7 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
   );
 
   const setSelectedPluginId = useCallback((id: string) => {
-    setSelectedPluginIdState(id);
-    sessionStorage.setItem("factory-plugin", id);
+    setSelectedPluginIdState(id === "formflow" ? id : "formflow");
   }, []);
 
   const toggleWatch = useCallback((requestId: string) => {

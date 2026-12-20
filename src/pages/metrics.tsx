@@ -118,7 +118,7 @@ export function MetricsPage() {
     <PageTemplate
       header={
         <PageHeader
-          eyebrow="Insights"
+          eyebrow="Observe"
           title="Performance"
           icon={<LayoutDashboard className="size-5" aria-hidden="true" />}
           description="How well the factory has been turning requests into checked pull requests over the last 8 weeks."

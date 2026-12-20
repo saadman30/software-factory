@@ -4,17 +4,13 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   Check,
-  CircleDollarSign,
   Pause,
   Play,
-  Shield,
   X,
 } from "lucide-react";
 import { Button } from "@/components/atoms/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/atoms/ui/card";
-import { Textarea } from "@/components/atoms/ui/textarea";
 import { Badge } from "@/components/atoms/ui/badge";
-import { PersonAvatar } from "@/components/atoms/person-avatar";
 import { useFactory } from "@/providers/factory-provider";
 import { buildRunOps, slaLabel } from "@/lib/ops";
 import { formatUsd } from "@/lib/format";
@@ -265,156 +261,6 @@ export function PreviewAndContext({ run, siblings }: { run: Run; siblings: Run[]
   );
 }
 
-export function ReviewBoard({ run, siblings }: { run: Run; siblings: Run[] }) {
-  const ops = buildRunOps(run, siblings);
-  const { comments, addComment, can, currentUser, decisions, saveDecision, recordAudit } =
-    useFactory();
-  const { recordDecision } = useRuns();
-  const [text, setText] = useState("");
-  const [decision, setDecision] = useState(decisions[run.id] ?? "");
-  const runComments = comments.filter((comment) => comment.runId === run.id);
-  const generate = run.stages.find((stage) => stage.key === "generate");
-
-  return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Who must review</CardTitle>
-        </CardHeader>
-        <CardContent className="flex items-center gap-3 text-sm">
-          <PersonAvatar name={ops.requiredReviewer} className="size-9 text-xs" />
-          <div>
-            <p className="font-medium">{ops.requiredReviewer}</p>
-            <p className="text-muted-foreground">
-              {ops.risk === "high"
-                ? "High-risk changes need the engineering lead."
-                : "This reviewer owns the merge decision."}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      {run.status === "needs_human" || ops.decisionRequired ? (
-        <Card className="border-amber-500/30">
-          <CardHeader>
-            <CardTitle>Record the open decision</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Merge stays closed until a person writes the decision.
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Textarea
-              value={decision}
-              onChange={(event) => setDecision(event.target.value)}
-              rows={3}
-              placeholder="Example: Public form lookups stay logged-out, and the query stays prepared."
-            />
-            <Button
-              disabled={!can("review") || !decision.trim()}
-              onClick={() => {
-                saveDecision(run.id, decision);
-                recordDecision(run.id, decision);
-                recordAudit("Recorded decision", run.id, decision);
-                toast.success("Decision saved");
-              }}
-            >
-              Save decision
-            </Button>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Comments on the change</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <p className="text-xs text-muted-foreground">
-            Signed in as {currentUser.name}. Comment on a file the reviewer should look at.
-          </p>
-          <Textarea
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            rows={3}
-            placeholder="Example: Escape this notice before it is printed."
-          />
-          <Button
-            disabled={!text.trim() || !can("review")}
-            onClick={() => {
-              addComment({
-                runId: run.id,
-                text,
-                file: generate?.diffs?.[0]?.path,
-              });
-              setText("");
-            }}
-          >
-            Add comment
-          </Button>
-          <ul className="space-y-2">
-            {runComments.length === 0 ? (
-              <li className="text-sm text-muted-foreground">No comments yet.</li>
-            ) : (
-              runComments.map((comment) => (
-                <li key={comment.id} className="rounded-lg border border-border px-3 py-2 text-sm">
-                  <p className="font-medium">{comment.author}</p>
-                  {comment.file ? (
-                    <p className="font-mono text-[11px] text-muted-foreground">{comment.file}</p>
-                  ) : null}
-                  <p className="mt-1">{comment.text}</p>
-                </li>
-              ))
-            )}
-          </ul>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-export function CostAndSafety({ run, siblings }: { run: Run; siblings: Run[] }) {
-  const ops = buildRunOps(run, siblings);
-  const spend = Math.min(100, Math.round((run.costUsd / ops.spendCapUsd) * 100));
-  const tokens = Math.min(100, Math.round((ops.tokensUsed / ops.tokenBudget) * 100));
-
-  return (
-    <div className="grid gap-3 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CircleDollarSign className="size-4" aria-hidden="true" />
-            Cost and model
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <Meter label="Spend against the request cap" value={spend} />
-          <Meter label="Tokens against the run budget" value={tokens} />
-          <p className="text-muted-foreground">
-            Routed to {ops.modelRoute}. Autonomy: {ops.autonomy.replaceAll("_", " ")}.
-          </p>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Shield className="size-4" aria-hidden="true" />
-            This run’s factory identity
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-1 text-sm">
-          <p>
-            Agent <span className="font-mono">{ops.agentId}</span>
-          </p>
-          <p className="text-muted-foreground">Sandbox {ops.sandbox}</p>
-          <p className="text-muted-foreground">
-            The agent can write only this run’s FormFlow workspace.
-          </p>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
 export function ReleaseStrip({ run }: { run: Run }) {
   const { releases } = useFactory();
   if (run.status !== "merged") return null;
@@ -470,20 +316,6 @@ function Fact({
         {value}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-    </div>
-  );
-}
-
-function Meter({ label, value }: { label: string; value: number }) {
-  return (
-    <div>
-      <div className="mb-1 flex justify-between text-xs text-muted-foreground">
-        <span>{label}</span>
-        <span>{value}%</span>
-      </div>
-      <div className="h-2 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-primary" style={{ width: `${value}%` }} />
-      </div>
     </div>
   );
 }

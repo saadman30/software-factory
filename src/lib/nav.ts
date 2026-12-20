@@ -60,6 +60,21 @@ export const primaryNav: NavItem[] = [
   },
 ];
 
+export const observeNav: NavItem[] = [
+  {
+    href: "/performance",
+    label: "Performance",
+    description: "Quality, cost, and speed over time",
+    icon: LayoutDashboard,
+  },
+  {
+    href: "/traces",
+    label: "Traces",
+    description: "What happened on each factory run",
+    icon: Activity,
+  },
+];
+
 export const secondaryNav: NavItem[] = [
   {
     href: "/rules",
@@ -78,18 +93,6 @@ export const secondaryNav: NavItem[] = [
     label: "Evals",
     description: "Replay golden requests before a pack ships",
     icon: FlaskConical,
-  },
-  {
-    href: "/performance",
-    label: "Performance",
-    description: "Quality, cost, and speed over time",
-    icon: LayoutDashboard,
-  },
-  {
-    href: "/traces",
-    label: "Traces",
-    description: "What happened on each factory run",
-    icon: Activity,
   },
   {
     href: "/governance",

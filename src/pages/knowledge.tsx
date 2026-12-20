@@ -22,7 +22,7 @@ import type { KnowledgeArea } from "@/lib/types";
 import { useTabParam } from "@/hooks/use-tab-param";
 import { cn } from "@/lib/utils";
 
-const knowledgeTabs = ["current", "requests", "glossary"] as const;
+const knowledgeTabs = ["current", "glossary"] as const;
 type KnowledgeTab = (typeof knowledgeTabs)[number];
 
 const areas: Array<KnowledgeArea | "all"> = [
@@ -68,17 +68,12 @@ function KnowledgeCatalog() {
   }
   const summary = knowledgeSummary(catalog);
 
-  const filtered = useMemo(() => {
+  const filteredArticles = useMemo(() => {
     const hits = searchKnowledge(catalog, query);
-    return {
-      articles: hits.articles.filter(
-        (article) =>
-          article.status === "current" && (area === "all" || article.area === area)
-      ),
-      requestSpecs: hits.requestSpecs.filter(
-        (item) => area === "all" || item.area === area
-      ),
-    };
+    return hits.articles.filter(
+      (article) =>
+        article.status === "current" && (area === "all" || article.area === area)
+    );
   }, [area, catalog, query]);
 
   return (
@@ -105,7 +100,7 @@ function KnowledgeCatalog() {
             <Input
               value={query}
               onChange={(event) => patch({ q: event.target.value || null })}
-              placeholder="Search specs, areas, or request titles"
+              placeholder="Search specs or areas"
               aria-label="Search knowledge"
               className="h-10 pl-8"
             />
@@ -134,13 +129,12 @@ function KnowledgeCatalog() {
           value={tab}
           onValueChange={(next) => setTab(next as KnowledgeTab)}
           items={[
-            { value: "current", label: "Current specs", count: filtered.articles.length },
-            { value: "requests", label: "From requests", count: filtered.requestSpecs.length },
+            { value: "current", label: "Current specs", count: filteredArticles.length },
             { value: "glossary", label: "Glossary", count: catalog.glossary.length },
           ]}
         >
           <SegmentPanel value="current" className="space-y-3">
-            {filtered.articles.length === 0 ? (
+            {filteredArticles.length === 0 ? (
               <EmptyState
                 illustration={<EmptySearchArt />}
                 title="No matching specs"
@@ -148,7 +142,7 @@ function KnowledgeCatalog() {
               />
             ) : (
               <ul className="space-y-2">
-                {filtered.articles.map((article) => (
+                {filteredArticles.map((article) => (
                   <li key={article.id}>
                     <Link
                       href={`/knowledge/${article.id}`}
@@ -171,47 +165,6 @@ function KnowledgeCatalog() {
                       </div>
                       <p className="shrink-0 text-xs text-muted-foreground">
                         Updated <RelativeTime iso={article.updatedAt} />
-                      </p>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </SegmentPanel>
-
-          <SegmentPanel value="requests" className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              Each factory request carries a change spec. Merge publishes that spec as a new living-spec version.
-            </p>
-            {filtered.requestSpecs.length === 0 ? (
-              <EmptyState
-                illustration={<EmptySearchArt />}
-                title="No matching request specs"
-                description="Try another area or a shorter search."
-              />
-            ) : (
-              <ul className="space-y-2">
-                {filtered.requestSpecs.map((item) => (
-                  <li key={item.requestId}>
-                    <Link
-                      href={`/knowledge/${item.articleId}?from=${item.requestId}`}
-                      className="surface-card flex flex-col gap-3 px-4 py-4 hover-surface sm:flex-row sm:items-start sm:justify-between"
-                    >
-                      <div className="min-w-0 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="text-base font-semibold">{item.title}</h2>
-                          <KnowledgeStatusBadge status={item.phase} />
-                        </div>
-                        <p className="text-sm leading-relaxed text-muted-foreground">
-                          {item.snapshot.summary}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {knowledgeAreaLabel[item.area]} · {item.requester.name}
-                          {item.publishedVersion ? ` · Version ${item.publishedVersion}` : ""}
-                        </p>
-                      </div>
-                      <p className="shrink-0 text-xs text-muted-foreground">
-                        Updated <RelativeTime iso={item.updatedAt} />
                       </p>
                     </Link>
                   </li>

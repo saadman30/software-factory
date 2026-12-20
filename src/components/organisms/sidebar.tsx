@@ -4,11 +4,10 @@ import { Plus, Search } from "lucide-react";
 import { Button } from "@/components/atoms/ui/button";
 import { BrandMark } from "@/components/atoms/brand-mark";
 import { cn } from "@/lib/utils";
-import { canSeeNavItem, isNavActive, primaryNav, secondaryNav, type NavItem } from "@/lib/nav";
+import { canSeeNavItem, isNavActive, observeNav, primaryNav, secondaryNav, type NavItem } from "@/lib/nav";
 import { ThemeToggle } from "@/components/molecules/theme-toggle";
 import { IdentitySwitcher } from "@/components/molecules/identity-switcher";
 import { NotificationBell } from "@/components/molecules/notification-bell";
-import { PluginSwitcher } from "@/components/molecules/plugin-switcher";
 import { useFactory } from "@/providers/factory-provider";
 import { paths } from "@/lib/paths";
 
@@ -57,6 +56,7 @@ export function Sidebar({
 }) {
   const { can, plugins, selectedPluginId } = useFactory();
   const plugin = plugins.find((item) => item.id === selectedPluginId) ?? plugins[0];
+  const observeItems = observeNav.filter((item) => canSeeNavItem(item.href, can));
   const setupItems = secondaryNav.filter((item) => canSeeNavItem(item.href, can));
 
   return (
@@ -77,7 +77,6 @@ export function Sidebar({
       </div>
 
       <div className="space-y-2 px-3 pb-3">
-        <PluginSwitcher />
         <Button
           size="lg"
           className="h-10 w-full justify-start gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
@@ -110,6 +109,16 @@ export function Sidebar({
             <NavLink key={item.href} item={item} onNavigate={onNavigate} />
           ))}
         </div>
+        {observeItems.length > 0 ? (
+          <div className="space-y-0.5">
+            <p className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-sidebar-foreground/45 uppercase">
+              Observe
+            </p>
+            {observeItems.map((item) => (
+              <NavLink key={item.href} item={item} onNavigate={onNavigate} />
+            ))}
+          </div>
+        ) : null}
         {setupItems.length > 0 ? (
           <div className="space-y-0.5">
             <p className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-sidebar-foreground/45 uppercase">

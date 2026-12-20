@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
   Code,
@@ -25,11 +25,8 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/atoms/ui/tabs";
 import { SegmentPanel, SegmentTabs } from "@/components/molecules/segment-tabs";
 import { getPromptConfigs } from "@/lib/data";
-import { useRuns } from "@/providers/runs-provider";
 import type { PromptConfig, PromptStage } from "@/lib/types";
-import { formatDuration, formatUsd } from "@/lib/status";
 import { formatDate } from "@/lib/format";
-import { StatusBadge } from "@/components/molecules/status-badge";
 import { useTabParam } from "@/hooks/use-tab-param";
 import { Link } from "@/components/atoms/link";
 import { useFactory } from "@/providers/factory-provider";
@@ -63,7 +60,7 @@ const stageHelp: Record<PromptStage, string> = {
   repair: "Tries to fix a change that failed checks.",
 };
 
-const promptTabs = ["write", "versions", "compare"] as const;
+const promptTabs = ["write", "versions"] as const;
 type PromptTab = (typeof promptTabs)[number];
 
 export function PromptsPage() {
@@ -80,25 +77,10 @@ export function PromptsPage() {
   const [leftVersion, setLeftVersion] = useState(current.history[1]?.version ?? current.version);
   const [rightVersion, setRightVersion] = useState(current.history[0]?.version ?? current.version);
 
-  const { runs } = useRuns();
-  const [compareA, setCompareA] = useState("run-001");
-  const [compareB, setCompareB] = useState("run-002");
-
   const leftBody =
     current.history.find((h) => h.version === leftVersion)?.body ?? current.body;
   const rightBody =
     current.history.find((h) => h.version === rightVersion)?.body ?? current.body;
-
-  const runA = runs.find((r) => r.id === compareA);
-  const runB = runs.find((r) => r.id === compareB);
-
-  const comparableRuns = useMemo(
-    () =>
-      runs.filter((r) =>
-        ["passed", "failed", "needs_human", "merged"].includes(r.status)
-      ),
-    [runs]
-  );
 
   function patchCurrent(patch: Partial<PromptConfig>) {
     setConfigs((prev) =>
@@ -164,7 +146,6 @@ export function PromptsPage() {
           items={[
             { value: "write", label: "Write" },
             { value: "versions", label: "Versions" },
-            { value: "compare", label: "Compare requests" },
           ]}
         >
           <SegmentPanel value="write" className="space-y-4">
@@ -283,85 +264,6 @@ export function PromptsPage() {
                     </li>
                   ))}
                 </ul>
-              </CardContent>
-            </Card>
-          </SegmentPanel>
-
-          <SegmentPanel value="compare">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle>Compare two requests</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <p className="text-xs text-muted-foreground">
-                  Pick two finished requests to compare outcome, cost, repair tries, and time.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Select value={compareA} onValueChange={(v) => v && setCompareA(v)}>
-                    <SelectTrigger className="w-64" size="sm" aria-label="Run A">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {comparableRuns.map((r) => (
-                        <SelectItem key={r.id} value={r.id}>
-                          {r.id} · {r.title.slice(0, 40)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select value={compareB} onValueChange={(v) => v && setCompareB(v)}>
-                    <SelectTrigger className="w-64" size="sm" aria-label="Run B">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {comparableRuns.map((r) => (
-                        <SelectItem key={r.id} value={r.id}>
-                          {r.id} · {r.title.slice(0, 40)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-3 md:grid-cols-2">
-                  {[runA, runB].map((run, idx) =>
-                    run ? (
-                      <div
-                        key={run.id}
-                        className="rounded-lg border border-border p-3 text-sm"
-                      >
-                        <div className="mb-2 flex items-center gap-2">
-                          <span className="font-medium">
-                            {idx === 0 ? "A" : "B"} · {run.id}
-                          </span>
-                          <StatusBadge status={run.status} />
-                        </div>
-                        <div className="line-clamp-2 text-muted-foreground">
-                          {run.title}
-                        </div>
-                        <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                          <div>
-                            <dt className="text-muted-foreground">Prompt / Rules</dt>
-                            <dd className="font-mono">
-                              v{run.promptVersion} / v{run.rulesVersion}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-muted-foreground">Repairs</dt>
-                            <dd>{run.repairAttempts}</dd>
-                          </div>
-                          <div>
-                            <dt className="text-muted-foreground">Cost</dt>
-                            <dd>{formatUsd(run.costUsd)}</dd>
-                          </div>
-                          <div>
-                            <dt className="text-muted-foreground">Duration</dt>
-                            <dd>{formatDuration(run.durationSec)}</dd>
-                          </div>
-                        </dl>
-                      </div>
-                    ) : null
-                  )}
-                </div>
               </CardContent>
             </Card>
           </SegmentPanel>

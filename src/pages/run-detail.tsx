@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/atoms/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/atoms/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,9 +20,7 @@ import { EmptyState } from "@/components/molecules/empty-state";
 import { EmptyMissingArt } from "@/components/atoms/illustrations";
 import { StatusBadge } from "@/components/molecules/status-badge";
 import { SegmentPanel, SegmentTabs } from "@/components/molecules/segment-tabs";
-import { formatDuration, formatUsd } from "@/lib/status";
 import { RelativeTime } from "@/components/atoms/relative-time";
-import { formatDate } from "@/lib/format";
 import { runStatusCopy, stageCopy, stageOrder } from "@/lib/copy";
 import { SpecDetail } from "@/components/organisms/spec-detail";
 import type { RunStatus, StageKey } from "@/lib/types";
@@ -35,7 +32,6 @@ import { RunHistory } from "@/components/organisms/run-history";
 import { requestIdFor, runNumber } from "@/lib/requests";
 import { TraceView } from "@/components/organisms/trace-view";
 import {
-  CostAndSafety,
   ExtraChecksPanel,
   PreviewAndContext,
   ReleaseStrip,
@@ -48,7 +44,7 @@ import { LiveRunPanel } from "@/components/organisms/live-run-panel";
 import { RequestReview } from "@/components/organisms/request-review";
 import { paths, requestHref } from "@/lib/paths";
 
-const runTabs = ["work", "requirements", "trace", "review", "details"] as const;
+const runTabs = ["work", "requirements", "trace", "review"] as const;
 type RunTab = (typeof runTabs)[number];
 
 function canReview(status: RunStatus) {
@@ -270,7 +266,6 @@ function RunDetail({ id }: { id: string }) {
               },
               { value: "trace", label: "Trace" },
               { value: "review", label: "Review" },
-              { value: "details", label: "Details" },
             ]}
           >
             <SegmentPanel value="requirements" className="space-y-4">
@@ -328,7 +323,6 @@ function RunDetail({ id }: { id: string }) {
               />
               {generateDone ? <ExtraChecksPanel run={run} siblings={requestRuns} /> : null}
               {generateDone ? <PreviewAndContext run={run} siblings={requestRuns} /> : null}
-              <CostAndSafety run={run} siblings={requestRuns} />
               <ReleaseStrip run={run} />
             </SegmentPanel>
 
@@ -344,44 +338,6 @@ function RunDetail({ id }: { id: string }) {
 
             <SegmentPanel value="review">
               <RequestReview run={run} siblings={requestRuns} canMerge={canMerge} />
-            </SegmentPanel>
-
-            <SegmentPanel value="details">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Technical details</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <dl className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Model</dt>
-                      <dd className="font-mono text-sm">{run.model}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Cost</dt>
-                      <dd className="font-mono text-sm">{formatUsd(run.costUsd)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Time spent</dt>
-                      <dd className="font-mono text-sm">{formatDuration(run.durationSec)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Started</dt>
-                      <dd className="font-mono text-sm">{formatDate(run.createdAt)}</dd>
-                    </div>
-                    {trace ? (
-                      <div className="sm:col-span-2">
-                        <dt className="text-xs text-muted-foreground">Trace ID</dt>
-                        <dd className="font-mono text-sm break-all">
-                          <Link href={paths.trace(trace.traceId)} className="text-primary hover:underline">
-                            {trace.traceId}
-                          </Link>
-                        </dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                </CardContent>
-              </Card>
             </SegmentPanel>
           </SegmentTabs>
         </div>

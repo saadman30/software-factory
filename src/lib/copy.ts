@@ -41,7 +41,7 @@ export const runStatusCopy: Record<
   },
   planning: {
     label: "Planning the change",
-    next: "Watch the live plan step. Pause or cancel stays next to the output.",
+    next: "Watch the live plan step. Pause or cancel from the request sidebar.",
     tone: "progress",
   },
   awaiting_plan: {
@@ -51,12 +51,12 @@ export const runStatusCopy: Record<
   },
   generating: {
     label: "Writing the code",
-    next: "Watch the live write step. Pause or cancel stays next to the output.",
+    next: "Watch the live write step. Pause or cancel from the request sidebar.",
     tone: "progress",
   },
   verifying: {
     label: "Running checks",
-    next: "Watch the live check step. Pause or cancel stays next to the output.",
+    next: "Watch the live check step. Pause or cancel from the request sidebar.",
     tone: "progress",
   },
   passed: {

@@ -92,7 +92,7 @@ function TracesBody() {
     <PageTemplate
       header={
         <PageHeader
-          eyebrow="Factory setup"
+          eyebrow="Observe"
           title="Traces"
           description="Follow one factory run as an OpenTelemetry trace: stages, model calls, checks, and repairs."
           icon={<Activity className="size-5" aria-hidden="true" />}
