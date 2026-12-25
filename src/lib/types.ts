@@ -6,6 +6,7 @@ export type RunStatus =
   | "clarifying"
   | "planning"
   | "awaiting_plan"
+  | "awaiting_local_build"
   | "generating"
   | "verifying"
   | "passed"

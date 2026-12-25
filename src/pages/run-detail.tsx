@@ -42,6 +42,7 @@ import { riskForRun } from "@/lib/ops";
 import { LiveRunPanel } from "@/components/organisms/live-run-panel";
 import { RequestReview } from "@/components/organisms/request-review";
 import { paths, requestHref } from "@/lib/paths";
+import { McpHandoffPanel } from "@/components/organisms/mcp-handoff-panel";
 
 const runTabs = ["work", "trace", "review"] as const;
 type RunTab = (typeof runTabs)[number];
@@ -170,6 +171,15 @@ function RunDetail({ id }: { id: string }) {
               >
                 Review the plan
               </Button>
+            ) : run.status === "awaiting_local_build" ? (
+              <Button
+                onClick={() => {
+                  setTab("work");
+                  setStage("generate");
+                }}
+              >
+                Open MCP handoff
+              </Button>
             ) : run.status === "paused" ? (
               <Button variant="outline" onClick={() => resumeRun(run.id)}>
                 Resume
@@ -244,6 +254,9 @@ function RunDetail({ id }: { id: string }) {
                     Open {linkedSpec.title}
                   </Button>
                 </div>
+              ) : null}
+              {run.status === "awaiting_local_build" ? (
+                <McpHandoffPanel run={run} spec={linkedSpec} />
               ) : null}
               <section aria-labelledby="progress-heading" className="space-y-2">
                 <h2 id="progress-heading" className="text-base font-semibold">

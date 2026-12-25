@@ -725,12 +725,17 @@ export function RunsProvider({ children }: { children: ReactNode }) {
       const requestId = requestIdFor(source);
       const siblings = runsForRequest(runs, requestId);
       const inFlight = siblings.find((run) =>
-        ["clarifying", "planning", "awaiting_plan", "generating", "verifying", "paused"].includes(
+        ["clarifying", "planning", "awaiting_plan", "awaiting_local_build", "generating", "verifying", "paused"].includes(
           run.status
         )
       );
       if (inFlight) return inFlight;
-      if (source.status === "paused" || source.status === "cancelled" || source.status === "awaiting_plan") {
+      if (
+        source.status === "paused" ||
+        source.status === "cancelled" ||
+        source.status === "awaiting_plan" ||
+        source.status === "awaiting_local_build"
+      ) {
         return undefined;
       }
 
@@ -1004,13 +1009,12 @@ export function RunsProvider({ children }: { children: ReactNode }) {
   }, [specs]);
 
   const approvePlan = useCallback((id: string) => {
-    const now = new Date().toISOString();
     setRuns((prev) =>
       prev.map((run) => {
         if (run.id !== id || run.status !== "awaiting_plan") return run;
         return {
           ...run,
-          status: "generating" as const,
+          status: "awaiting_local_build" as const,
           currentStage: "generate" as const,
           stages: run.stages.map((stage) => {
             if (stage.key === "plan") {
@@ -1019,10 +1023,10 @@ export function RunsProvider({ children }: { children: ReactNode }) {
             if (stage.key === "generate") {
               return {
                 ...stage,
-                status: "running" as const,
-                startedAt: now,
-                output: "Writing the approved change.",
-                logs: ["[generate] plan approved", "[generate] started"],
+                status: "pending" as const,
+                startedAt: null,
+                output: "Approved handoff is ready for a local Codex or Cursor session.",
+                logs: ["[mcp] approved handoff published", "[mcp] waiting for local agent"],
               };
             }
             return stage;

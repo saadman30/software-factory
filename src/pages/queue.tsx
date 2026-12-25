@@ -18,7 +18,7 @@ import { isFactoryRun } from "@/lib/workflow";
 import type { Run } from "@/lib/types";
 
 const RUNNING = ["planning", "generating", "verifying", "paused"];
-const NEEDS_PERSON = ["awaiting_plan", "passed", "needs_human", "failed"];
+const NEEDS_PERSON = ["awaiting_plan", "awaiting_local_build", "passed", "needs_human", "failed"];
 const CONCURRENCY = 3;
 
 export function QueuePage() {
@@ -154,6 +154,8 @@ function QueueSection({
                 ? "Paused by a person"
                 : run.status === "awaiting_plan"
                   ? "Waiting for plan approval"
+                  : run.status === "awaiting_local_build"
+                    ? "Ready for local Codex or Cursor build"
                   : run.status === "passed"
                     ? "Ready for review"
                     : run.status === "needs_human"

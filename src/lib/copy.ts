@@ -49,6 +49,11 @@ export const runStatusCopy: Record<
     next: "Read the plan, then approve it or send it back before any code is written.",
     tone: "attention",
   },
+  awaiting_local_build: {
+    label: "Ready for local build",
+    next: "Open this approved handoff in Codex or Cursor and build in your local checkout.",
+    tone: "ready",
+  },
   generating: {
     label: "Writing the code",
     next: "Watch the live write step. Pause or cancel from the run sidebar.",
@@ -205,6 +210,7 @@ export function runBucket(status: RunStatus): RunBucket {
     case "ready":
     case "clarifying":
     case "awaiting_plan":
+    case "awaiting_local_build":
     case "needs_human":
     case "paused":
     case "passed":

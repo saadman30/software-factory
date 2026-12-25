@@ -73,8 +73,8 @@ export function PlanGate({ run, planVisible = true }: { run: Run; planVisible?: 
     <div className="sticky bottom-3 z-20 rounded-xl border border-amber-500/30 bg-background/95 p-4 shadow-soft backdrop-blur">
       <p className="font-medium">Approve this plan before any code is written</p>
       <p className="mt-1 text-sm text-muted-foreground">
-        The factory will change {formatCount(plan.filesToTouch.length, "file")} and add{" "}
-        {formatCount(plan.testsToAdd.length, "test")}.
+        The approved handoff sends {formatCount(plan.filesToTouch.length, "file")} and{" "}
+        {formatCount(plan.testsToAdd.length, "test")} to a local Codex or Cursor build.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
@@ -82,7 +82,7 @@ export function PlanGate({ run, planVisible = true }: { run: Run; planVisible?: 
           onClick={() => {
             approvePlan(run.id);
             recordAudit("Approved plan", run.id, plan.summary);
-            toast.success("Plan approved", { description: "The factory can write the change." });
+            toast.success("Plan approved", { description: "The local MCP handoff is ready." });
           }}
         >
           <Check className="size-3.5" aria-hidden="true" />

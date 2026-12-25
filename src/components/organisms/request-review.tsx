@@ -74,7 +74,7 @@ export function RequestReview({
   if (!reviewable && !present) {
     return (
       <p className="rounded-xl border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
-        The pull request workspace opens after the factory writes the change and runs checks.
+        The pull request workspace opens after a local build report and verification are recorded.
       </p>
     );
   }

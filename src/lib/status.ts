@@ -10,6 +10,7 @@ export const runStatusLabel: Record<RunStatus, string> = {
   clarifying: runStatusCopy.clarifying.label,
   planning: runStatusCopy.planning.label,
   awaiting_plan: runStatusCopy.awaiting_plan.label,
+  awaiting_local_build: runStatusCopy.awaiting_local_build.label,
   generating: runStatusCopy.generating.label,
   verifying: runStatusCopy.verifying.label,
   passed: runStatusCopy.passed.label,
@@ -33,6 +34,7 @@ export function runStatusClass(status: RunStatus): string {
   switch (status) {
     case "ready":
     case "passed":
+    case "awaiting_local_build":
       return "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 border-emerald-500/30";
     case "merged":
       return "bg-emerald-600/12 text-emerald-800 dark:text-emerald-300 border-emerald-600/30";

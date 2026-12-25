@@ -11,9 +11,9 @@ The product uses four names:
 | Spec | How one FormFlow capability works today |
 | Factory run | One execution of an approved requirement |
 
-Work starts as a requirement. Anyone signed in can write and clarify it, then submit it for approval. Only the engineering lead can approve, send back, edit-then-approve, or close it. Approval keeps the same requirement and URL. Only the engineering lead can request a factory run. The factory plans the work, writes the code, runs WordPress and security checks, and then hands a pull request to a human for review. Merge publishes the next spec version.
+Work starts as a requirement. Anyone signed in can write and clarify it, then submit it for approval. Only the engineering lead can approve, send back, edit-then-approve, or close it. Approval keeps the same requirement and URL. Only the engineering lead can request a factory run. The factory plans the work, hands the approved plan to a local coding agent through MCP, records verification, and presents the result for human review. Merge publishes the next spec version.
 
-The screens in this repository are a UI prototype of that product. They show the intended workflow, statuses, and review surfaces. Runtime behavior (models, GitHub, CI) is represented with typed mock data and in-session UI state.
+The screens in this repository are a UI prototype of that product. They show the intended workflow, statuses, and review surfaces. Runtime behavior (models, GitHub, CI, and MCP) is represented with typed mock data and in-session UI state.
 
 ## Scope
 
@@ -82,17 +82,17 @@ The approved requirement revision is captured for this factory run.
 
 ### Plan — decide the change before writing code
 
-The planner lists files, tests, risks, and a short summary. A person approves the plan or asks for a new one before any code is written.
+The planner lists files, tests, risks, and a short summary. A person approves the plan or asks for a new one before any code is written. After approval, the run becomes **Ready for local build** and presents an MCP handoff for Codex or Cursor. The approved requirement and plan are the build input; the local coding agent changes the developer's checkout.
 
 Planning notes on the requirement can record product constraints. The factory plan is the technical design for that run.
 
 ### Generate — write the patch
 
-The generator produces file diffs the reviewer can inspect.
+In the intended runtime, a project-local MCP server exposes the approved handoff to Codex or Cursor and accepts a build report. The local coding agent produces the patch in the developer's checkout. In this UI prototype, the handoff JSON and proposed MCP contract are previews only; there is no MCP process or local build connection.
 
 ### Verify — automatic checks and repair
 
-Verification runs PHPCS, PHPStan, Plugin Check, PHPUnit, a boot test, and security rules. If the requirement has criteria, verify also shows each criterion as passed, failed, not run, or missing, against the named commit.
+Verification runs PHPCS, PHPStan, Plugin Check, PHPUnit, a boot test, and security rules against the named local commit. The MCP build report carries the commit SHA, changed files, check results, and blockers back to the factory. If the requirement has criteria, verify also shows each criterion as passed, failed, not run, or missing, against the named commit.
 
 If checks fail, repair tries to fix only the failing findings, without expanding scope. Repair is capped. If a finding needs a product decision, the factory stops for a person.
 
@@ -168,11 +168,11 @@ The prototype prints a YAML name such as `specs/formflow/kb-confirmation-email@1
 
 ## Safety rules, instructions, evals, traces
 
-`/rules`, `/prompts`, `/evals`, `/metrics`, `/governance`, and `/traces` keep the factory operable: safety checks, stage instructions, golden-request replay, performance, people and audit, and OpenTelemetry traces for each factory run.
+`/rules`, `/prompts`, `/evals`, `/metrics`, `/governance`, and `/traces` keep the factory operable: safety checks, stage instructions, golden-request replay, performance, people and audit, and OpenTelemetry traces for each factory run. The run's Local build handoff card previews project-scoped `stdio` MCP configuration for Codex and Cursor, the versioned handoff resource, and the two proposed tools: `factory_get_handoff` and `factory_report_build`. Merge and publish stay human-gated.
 
 ## Intended runtime vs this prototype
 
-The product intent is a backend that stores requirements, specs, rules, prompts, incidents, and metrics; calls models; produces a real branch and pull request; runs the WordPress checks; and publishes the next spec version on merge.
+The product intent is a backend that stores requirements, specs, rules, prompts, incidents, metrics, and build reports; calls models for planning; exposes an approved, versioned build handoff through a local MCP server; receives the local agent's commit and check report; and publishes the next spec version on human-approved merge.
 
 This repository implements the control-panel UI for that product with client-side routing and typed mock data.
 
@@ -186,6 +186,7 @@ This repository implements the control-panel UI for that product with client-sid
 | `src/lib/knowledge.ts` | Specs, linked requirements, and version history |
 | `src/lib/workflow.ts` | Requirement status across approval, factory, and merge |
 | `src/lib/data.ts` | Read accessors |
+| `src/lib/mcp-handoff.ts` | Versioned MCP handoff contract preview |
 | `src/lib/trace.ts` | OpenTelemetry traces derived from factory runs |
 | `src/lib/mock-data.ts` | FormFlow catalog |
 | `README.md` | How to run the prototype |

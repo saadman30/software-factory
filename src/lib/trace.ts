@@ -262,6 +262,7 @@ function rootStatus(run: Run): SpanStatus {
     run.status === "merged" ||
     run.status === "needs_human" ||
     run.status === "awaiting_plan" ||
+    run.status === "awaiting_local_build" ||
     run.status === "paused"
   ) {
     return {
@@ -271,6 +272,8 @@ function rootStatus(run: Run): SpanStatus {
           ? "Stopped for a human decision"
           : run.status === "awaiting_plan"
             ? "Waiting for plan approval"
+            : run.status === "awaiting_local_build"
+              ? "Approved MCP handoff ready for local build"
             : run.status === "paused"
               ? "Paused by a person"
               : undefined,

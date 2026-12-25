@@ -114,7 +114,7 @@ export function RunHistoryDots({ runs }: { runs: Run[] }) {
             className={cn(
               "size-2 rounded-full",
               run.status === "failed" && "bg-red-500",
-              (run.status === "passed" || run.status === "merged" || run.status === "ready") &&
+              (run.status === "passed" || run.status === "merged" || run.status === "ready" || run.status === "awaiting_local_build") &&
                 "bg-emerald-500",
               (run.status === "needs_human" ||
                 run.status === "clarifying" ||

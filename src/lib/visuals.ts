@@ -29,6 +29,7 @@ export const runStatusIcon: Record<RunStatus, LucideIcon> = {
   clarifying: MessageCircleQuestion,
   planning: Map,
   awaiting_plan: Map,
+  awaiting_local_build: Code,
   generating: PenLine,
   verifying: ShieldCheck,
   passed: Eye,

@@ -13,7 +13,7 @@ Work starts as a requirement, then approval, then a factory run. The same requir
 
 Product workflow, stages, requirements, specs, safety rules, and review behavior are described in [docs/how-it-works.md](docs/how-it-works.md). Trace IDs, span trees, and OTLP export are described in [docs/tracing.md](docs/tracing.md).
 
-No backend, database, auth, API routes, or env configuration. All data is typed static mock data. The factory is scoped to FormFlow — intake and requirements all belong to that plugin.
+No backend, database, auth, API routes, MCP server, or env configuration. All data is typed static mock data. The run detail page previews a project-local MCP handoff for Codex and Cursor, but it does not connect to either client or build code. The factory is scoped to FormFlow — intake and requirements all belong to that plugin.
 
 ## Stack
 
@@ -72,6 +72,7 @@ npm run preview
 | `src/lib/mock-data.ts` | Static mock data (FormFlow plugin, factory runs, requirement documents, rules, incidents, prompts, metrics) |
 | `src/lib/request-spec-catalog.ts` | Additional structured requirements for factory runs |
 | `src/lib/trace.ts` | OpenTelemetry trace derivation, W3C IDs, OTLP JSON |
+| `src/lib/mcp-handoff.ts` | Versioned handoff and tool contract preview for a future local MCP server |
 | `src/lib/knowledge.ts` | Specs derived from the baseline catalog and requirements |
 | `src/lib/data.ts` | Read accessors (`getPlugin()`, `getRuns()`, `getRun(id)`, `getTrace(id)`, `getKnowledge()`, `getRules()`, …) — swap these for API calls later |
 
