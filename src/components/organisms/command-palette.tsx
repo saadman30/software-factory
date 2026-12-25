@@ -39,7 +39,7 @@ export function CommandPalette({
       { id: "requirements", label: "Requirements", hint: "Work list", href: paths.requirements },
       { id: "queue", label: "Queue", hint: "Factory runs", href: paths.queue },
       { id: "incoming", label: "Incoming", hint: "Untriaged signals", href: paths.incoming },
-      { id: "new", label: "Write requirements", hint: "Intake", href: paths.newRequirement },
+      { id: "new", label: "Write a requirement", hint: "Intake", href: paths.newRequirement },
       { id: "specs", label: "Specs", hint: "How FormFlow works today", href: paths.specs },
       { id: "releases", label: "Releases", hint: "Ship", href: paths.releases },
       { id: "rules", label: "Safety rules", hint: "Setup", href: paths.rules },
@@ -63,7 +63,7 @@ export function CommandPalette({
         id: request.latest.id,
         label: request.latest.title,
         hint: `Factory run · ${request.latest.status.replace("_", " ")}`,
-        href: paths.queue,
+        href: paths.queueRun(request.latest.id),
       });
     }
     for (const article of getKnowledge().articles) {
@@ -116,7 +116,7 @@ export function CommandPalette({
       <DialogContent className="gap-3 sm:max-w-lg" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>Jump to</DialogTitle>
-          <DialogDescription>Search requests, specs, traces, rules, and people.</DialogDescription>
+          <DialogDescription>Search requirements, factory runs, specs, traces, rules, and people.</DialogDescription>
         </DialogHeader>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />

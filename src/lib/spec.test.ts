@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import { getSpecs } from "./data";
 import {
   canMergeSpec,
+  criterionDeltasFor,
   generateTestsFromScope,
   isSpecReady,
   lintSpec,
   specFromYaml,
   specToYaml,
 } from "./spec";
+import { findKnowledgeArticle } from "./knowledge";
+import { getKnowledge } from "./data";
 import type { Spec } from "./types";
 
 describe("spec readiness", () => {
@@ -53,5 +56,13 @@ describe("spec readiness", () => {
   it("blocks merge when a must test failed", () => {
     const spec = getSpecs().find((item) => item.id === "spec-005")!;
     expect(canMergeSpec(spec)).toBeTruthy();
+  });
+
+  it("records added and removed criteria against the current spec", () => {
+    const spec = getSpecs().find((item) => item.id === "spec-001")!;
+    const article = findKnowledgeArticle(getKnowledge(), "kb-confirmation-email");
+    const deltas = criterionDeltasFor(spec, article);
+    expect(deltas.some((item) => item.op === "ADDED")).toBe(true);
+    expect(deltas.some((item) => item.op === "REMOVED")).toBe(true);
   });
 });

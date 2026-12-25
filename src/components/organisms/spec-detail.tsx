@@ -25,18 +25,22 @@ import { useRuns } from "@/providers/runs-provider";
 import {
   addTestCase,
   coverageSummary,
+  criterionDeltasFor,
+  criterionRollup,
   generateTestsFromScope,
   getBlockingFindings,
   isSpecReady,
   lintSpec,
   resolveQuestion,
+  resultForCriterion,
   specFromYaml,
   specToYaml,
 } from "@/lib/spec";
+import { previewPublish } from "@/lib/knowledge";
 import type { Spec } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useFactory } from "@/providers/factory-provider";
-import { isUnapprovedStatus } from "@/lib/workflow";
+import { canRequestFactoryRun, isUnapprovedStatus, latestFactoryRun } from "@/lib/workflow";
 import { paths } from "@/lib/paths";
 import { Textarea } from "@/components/atoms/ui/textarea";
 
@@ -49,6 +53,7 @@ export function SpecDetail({
   runId?: string;
 }) {
   const {
+    runs,
     getSpecById,
     getRunForSpec,
     getKnowledgeForRequest,
@@ -91,13 +96,18 @@ export function SpecDetail({
   const blockers = useMemo(() => getBlockingFindings(findings), [findings]);
   const ready = isSpecReady(findings);
   const coverage = spec ? coverageSummary(spec) : { covered: 0, total: 0 };
+  const latestRun = spec ? latestFactoryRun(spec, runs) : undefined;
+  const canRequestRun = spec ? canRequestFactoryRun(spec, runs) : false;
+  const deltas = spec ? criterionDeltasFor(spec, article) : [];
+  const publishPreview = spec && article ? previewPublish(article, spec) : undefined;
+  const rollup = spec ? criterionRollup(spec) : undefined;
 
   if (!spec) {
     const missing = (
       <EmptyState
         illustration={<EmptyMissingArt />}
-        title="Requirements not found"
-        description="These requirements are not in the current session. Go back to requirements and open one from there."
+        title="Requirement not found"
+        description="This requirement is not in the current session. Go back to requirements and open one from there."
         action={
           <Button variant="outline" nativeButton={false} render={<Link href={paths.requirements} />}>
             Back to requirements
@@ -262,26 +272,36 @@ export function SpecDetail({
               Reopen
             </Button>
           ) : null}
-          {spec.status === "approved" && can("request_factory_run") ? (
+          {spec.status === "in_factory" && latestRun ? (
+            <Button variant="outline" nativeButton={false} render={<Link href={paths.queueRun(latestRun.id)} />}>
+              Open factory run
+            </Button>
+          ) : null}
+          {spec.status === "merged" && latestRun ? (
+            <Button variant="outline" nativeButton={false} render={<Link href={paths.queueRun(latestRun.id)} />}>
+              Open merged run
+            </Button>
+          ) : null}
+          {canRequestRun && can("request_factory_run") ? (
             <Button
               onClick={() => {
                 const run = requestFactoryRun(spec.id);
                 if (!run) return;
                 recordAudit("Requested factory run", spec.id, run.id);
                 toast.success("Factory run requested", {
-                  description: "Open Queue, then open the run.",
+                  description: "Open the run for the plan, checks, and review.",
                 });
               }}
             >
               Request factory run
             </Button>
           ) : null}
-          {(spec.status === "approved" || spec.status === "in_factory") && can("edit_spec") ? (
+          {(spec.status === "approved" || spec.status === "in_factory" || spec.status === "merged") && can("edit_spec") ? (
             <Button
               variant="outline"
               onClick={() => {
                 startRevision(spec.id);
-                recordAudit("Started spec revision", spec.id, `Version ${spec.version ?? "1"}`);
+                recordAudit("Started requirement revision", spec.id, `Revision ${spec.version ?? "1"}`);
                 toast.message("Revision started", {
                   description: "This requirement stays on Requirements until it is approved again.",
                 });
@@ -339,7 +359,7 @@ export function SpecDetail({
       ) : unapproved && ready && spec.status === "draft" ? (
         <div className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <p>These requirements are complete. Submit them for engineering-lead approval.</p>
+          <p>This requirement is complete. Submit it for engineering-lead approval.</p>
         </div>
       ) : null}
 
@@ -349,9 +369,11 @@ export function SpecDetail({
             onValueChange={setTab}
             items={[
               { value: "overview", label: "Goal", count: spec.acceptanceCriteria.length, icon: <ClipboardList className="size-3.5" aria-hidden="true" /> },
+              { value: "delta", label: "Spec delta", count: deltas.length },
               { value: "tests", label: "Tests", count: spec.testCases.length, icon: <FlaskConical className="size-3.5" aria-hidden="true" /> },
               { value: "readiness", label: "Readiness", icon: <CheckCircle2 className="size-3.5" aria-hidden="true" /> },
-              { value: "design", label: "Design" },
+              { value: "chain", label: "Trace" },
+              { value: "design", label: "Planning notes" },
               { value: "yaml", label: "Machine-readable copy", icon: <FileCode2 className="size-3.5" aria-hidden="true" /> },
             ]}
           >
@@ -451,7 +473,72 @@ export function SpecDetail({
               </div>
             </SegmentPanel>
 
-            <SegmentPanel value="tests">
+            <SegmentPanel value="delta" className="space-y-4">
+              <section className="rounded-xl border border-border bg-card px-4 py-4 text-sm">
+                <p className="font-medium">Change against the current spec</p>
+                <p className="mt-1 text-muted-foreground">
+                  {article
+                    ? `This requirement proposes the next version of ${article.title} (${article.currentVersion}).`
+                    : "Link a FormFlow spec to compare current behavior with the proposed next version."}
+                </p>
+              </section>
+              {publishPreview ? (
+                <div className="grid gap-3 lg:grid-cols-2">
+                  <section className="rounded-xl border border-border bg-card px-4 py-4 text-sm">
+                    <p className="font-medium">Current spec</p>
+                    <p className="mt-2 text-muted-foreground">{publishPreview.current.howItWorks}</p>
+                  </section>
+                  <section className="rounded-xl border border-border bg-card px-4 py-4 text-sm">
+                    <p className="font-medium">Proposed next spec</p>
+                    <p className="mt-2 text-muted-foreground">{publishPreview.next.howItWorks}</p>
+                  </section>
+                </div>
+              ) : null}
+              <section className="rounded-xl border border-border bg-card px-4 py-4 text-sm">
+                <p className="font-medium">Criterion deltas</p>
+                {deltas.length === 0 ? (
+                  <p className="mt-2 text-muted-foreground">No criterion changes recorded yet.</p>
+                ) : (
+                  <ul className="mt-2 space-y-1.5">
+                    {deltas.map((delta) => {
+                      const criterion =
+                        spec.acceptanceCriteria.find((item) => item.id === delta.criterionId) ??
+                        article?.snapshot.acceptanceCriteria.find((item) => item.id === delta.criterionId);
+                      return (
+                        <li key={`${delta.op}-${delta.criterionId}`}>
+                          <span className="font-medium">{delta.op}</span>
+                          {" · "}
+                          {criterion?.then ?? delta.criterionId}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            </SegmentPanel>
+
+            <SegmentPanel value="tests" className="space-y-4">
+              {rollup ? (
+                <p className="text-sm text-muted-foreground">
+                  Criterion results: {rollup.passed} passed, {rollup.failed} failed, {rollup.notRun} not run, {rollup.missing} missing
+                  {spec.commitSha ? ` · commit ${spec.commitSha}` : ""}.
+                </p>
+              ) : null}
+              <ul className="space-y-2">
+                {spec.acceptanceCriteria.map((criterion) => {
+                  const result = resultForCriterion(spec, criterion);
+                  return (
+                    <li key={criterion.id} className="rounded-lg border border-border px-3 py-2 text-sm">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p>{criterion.then}</p>
+                        <span className="text-xs capitalize text-muted-foreground">
+                          {result === "not_run" ? "Not run" : result === "pass" ? "Passed" : "Failed"}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
               <SpecTestCasesEditor
                 spec={spec}
                 onChange={replaceSpec}
@@ -484,7 +571,7 @@ export function SpecDetail({
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {blockers.length === 0
-                      ? "Nothing is blocking this request."
+                      ? "Nothing is blocking this requirement."
                       : blockers.length === 1
                         ? "1 blocking item still needs attention."
                         : `${blockers.length} blocking items still need attention.`}
@@ -548,7 +635,7 @@ export function SpecDetail({
                       {spec.runIds.map((linkedId, index) => (
                         <Link
                           key={linkedId}
-                          href={paths.queue}
+                          href={paths.queueRun(linkedId)}
                           className="rounded-md border border-border bg-muted/40 px-2 py-1 text-xs hover:bg-muted"
                         >
                           Run {index + 1}
@@ -560,9 +647,44 @@ export function SpecDetail({
               </section>
             </SegmentPanel>
 
+            <SegmentPanel value="chain" className="space-y-3">
+              <section className="rounded-xl border border-border bg-card px-4 py-4 text-sm">
+                <p className="font-medium">Trace from spec to published change</p>
+                <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted-foreground">
+                  <li>
+                    Spec {article ? `${article.title} @ ${spec.basedOnArticleVersion ?? article.currentVersion}` : "not linked"}
+                  </li>
+                  <li>
+                    Requirement {spec.id} revision {spec.approvedVersion ?? spec.version ?? "1"} · {spec.status.replace("_", " ")}
+                  </li>
+                  <li>
+                    Factory run{" "}
+                    {latestRun ? (
+                      <Link href={paths.queueRun(latestRun.id)} className="font-medium text-primary hover:underline">
+                        {latestRun.id}
+                      </Link>
+                    ) : (
+                      "not requested"
+                    )}
+                  </li>
+                  <li>Plan files {(spec.design?.files.map((file) => file.path).join(", ") || spec.contextFiles.join(", ")) || "named on the factory run"}</li>
+                  <li>Tested commit {latestRun?.commitSha ?? spec.commitSha ?? "not recorded"}</li>
+                  <li>
+                    Criterion results {rollup ? `${rollup.passed} passed, ${rollup.failed} failed, ${rollup.notRun + rollup.missing} unverified` : "none"}
+                  </li>
+                  <li>
+                    Published spec {spec.status === "merged" && article ? `${article.title} @ ${article.currentVersion}` : "after merge"}
+                  </li>
+                </ol>
+              </section>
+            </SegmentPanel>
+
             <SegmentPanel value="design" className="space-y-3">
               <section className="rounded-xl border border-border bg-card px-4 py-4 text-sm">
-                <p className="font-medium">Design</p>
+                <p className="font-medium">Planning notes</p>
+                <p className="mt-1 text-muted-foreground">
+                  Product constraints for the factory plan. The run plan names files, tests, and risks before code is written.
+                </p>
                 {spec.design ? (
                   <div className="mt-2 space-y-2 text-muted-foreground">
                     <p>Files: {spec.design.files.map((file) => file.path).join(", ") || "None"}</p>
@@ -604,7 +726,7 @@ export function SpecDetail({
                       })
                     }
                   >
-                    Fill design from scope
+                    Fill planning notes from scope
                   </Button>
                 ) : null}
               </section>

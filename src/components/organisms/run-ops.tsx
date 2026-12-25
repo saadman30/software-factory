@@ -160,8 +160,8 @@ export function RunControls({ run }: { run: Run }) {
       </Button>
       <ConfirmDialog
         open={confirm}
-        title="Cancel this request?"
-        description="The factory will stop this request. You can still open it afterward."
+        title="Cancel this factory run?"
+        description="The factory will stop this run. You can still open it afterward."
         confirmLabel="Cancel request"
         tone="destructive"
         onOpenChange={setConfirm}

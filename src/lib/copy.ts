@@ -36,12 +36,12 @@ export const runStatusCopy: Record<
   },
   clarifying: {
     label: "Planning the change",
-    next: "Clarification already happened on the requirement. Open Queue to follow the run.",
+    next: "Clarification already happened on the requirement. Open Queue to follow the factory run.",
     tone: "progress",
   },
   planning: {
     label: "Planning the change",
-    next: "Watch the live plan step. Pause or cancel from the request sidebar.",
+    next: "Watch the live plan step. Pause or cancel from the run sidebar.",
     tone: "progress",
   },
   awaiting_plan: {
@@ -51,12 +51,12 @@ export const runStatusCopy: Record<
   },
   generating: {
     label: "Writing the code",
-    next: "Watch the live write step. Pause or cancel from the request sidebar.",
+    next: "Watch the live write step. Pause or cancel from the run sidebar.",
     tone: "progress",
   },
   verifying: {
     label: "Running checks",
-    next: "Watch the live check step. Pause or cancel from the request sidebar.",
+    next: "Watch the live check step. Pause or cancel from the run sidebar.",
     tone: "progress",
   },
   passed: {
@@ -94,7 +94,7 @@ export const runStatusCopy: Record<
 export const specStatusCopy: Record<SpecStatus, { label: string; help: string }> = {
   draft: {
     label: "Draft",
-    help: "Still being written. Finish the requirements, then submit them for approval.",
+    help: "Still being written. Finish the requirement, then submit it for approval.",
   },
   awaiting_approval: {
     label: "Awaiting approval",
@@ -110,7 +110,11 @@ export const specStatusCopy: Record<SpecStatus, { label: string; help: string }>
   },
   in_factory: {
     label: "In the factory",
-    help: "A factory run has been requested. Open Queue to follow the run.",
+    help: "A factory run is following this requirement. Open the run for plan, checks, and review.",
+  },
+  merged: {
+    label: "Merged",
+    help: "This change is merged. The linked spec now describes the new behavior.",
   },
 };
 

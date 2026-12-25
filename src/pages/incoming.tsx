@@ -14,6 +14,7 @@ import { useRuns } from "@/providers/runs-provider";
 import { formatDateTime } from "@/lib/format";
 import { paths } from "@/lib/paths";
 import type { IntakeItem } from "@/lib/ops-types";
+import { suggestArticleIdFromText } from "@/lib/knowledge";
 
 export function IncomingPage() {
   return (
@@ -24,9 +25,9 @@ export function IncomingPage() {
 }
 
 function IncomingBody() {
-  const { intake, acceptIntake, dismissIntake, restoreIntake, linkIntake, can, currentUser } =
+  const { intake, acceptIntake, dismissIntake, restoreIntake, linkIntake, can } =
     useFactory();
-  const { addRequirement, getRunById } = useRuns();
+  const { getRunById } = useRuns();
   const navigate = useNavigate();
   const [dismissId, setDismissId] = useState<string | null>(null);
   const [editing, setEditing] = useState<IntakeItem | null>(null);
@@ -36,27 +37,15 @@ function IncomingBody() {
   function convert(item: IntakeItem, spec: string) {
     const accepted = acceptIntake(item.id);
     if (!accepted) return;
-    const requirement = addRequirement(
-      {
-        id: "spec-draft",
-        title: accepted.title,
-        plugin: "FormFlow",
-        status: "draft",
-        intent: spec,
-        scope: [accepted.summary || "FormFlow"],
-        nonGoals: [],
-        contextFiles: [],
-        acceptanceCriteria: [],
-        testCases: [],
-        openQuestions: [],
-        runIds: [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-      { name: currentUser.name, role: currentUser.role }
-    );
-    toast.success("Requirement created from intake");
-    navigate(paths.requirement(requirement.id));
+    const intent = spec.trim() || accepted.summary;
+    const articleId = suggestArticleIdFromText(`${accepted.title} ${intent}`);
+    const params = new URLSearchParams();
+    if (articleId) params.set("from", articleId);
+    params.set("intent", intent);
+    toast.success("Continue this as a requirement", {
+      description: "Link the spec, answer the questions, then submit for approval.",
+    });
+    navigate(`${paths.newRequirement}?${params.toString()}`);
   }
 
   return (
@@ -65,7 +54,7 @@ function IncomingBody() {
         <PageHeader
           eyebrow="Work"
           title="Incoming"
-          description="Untriaged tickets, email, and GitHub issues. Open the source, link a duplicate, then convert."
+          description="Untriaged tickets, email, and GitHub issues. Open the source, link a duplicate, then convert into a requirement."
           icon={<Inbox className="size-5" aria-hidden="true" />}
         />
       }
@@ -111,7 +100,7 @@ function IncomingBody() {
                         variant="outline"
                         onClick={() => {
                           linkIntake(item.id, duplicate.id);
-                          toast.success("Linked to the existing request");
+                          toast.success("Linked to the existing factory run");
                         }}
                       >
                         Link
@@ -124,7 +113,7 @@ function IncomingBody() {
                     <Textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={4} />
                     <div className="flex gap-2">
                       <Button size="sm" onClick={() => convert(item, draft.trim() || item.summary)}>
-                        Send request
+                        Write requirement
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => setEditing(null)}>
                         Cancel edit

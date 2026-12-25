@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { runStatusIcon, specStatusIcon } from "@/lib/visuals";
 
 function isRunStatus(status: RunStatus | SpecStatus): status is RunStatus {
+  if (status === "draft" || status === "merged") return false;
   return status in runStatusLabel;
 }
 

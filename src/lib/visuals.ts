@@ -45,6 +45,7 @@ export const specStatusIcon: Record<SpecStatus, LucideIcon> = {
   closed: BadgeCheck,
   approved: BadgeCheck,
   in_factory: Loader,
+  merged: GitMerge,
 };
 
 export const stageIcon: Record<StageKey, LucideIcon> = {

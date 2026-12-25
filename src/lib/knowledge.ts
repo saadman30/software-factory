@@ -251,6 +251,14 @@ function specForRequest(specs: Spec[], runs: Run[], requestId: string): Spec | u
   );
 }
 
+export function suggestArticleIdFromText(text: string): string | undefined {
+  const haystack = text.toLowerCase();
+  for (const hint of AREA_KEYWORDS) {
+    if (hint.words.some((word) => haystack.includes(word))) return hint.articleId;
+  }
+  return undefined;
+}
+
 export function suggestArticleId(run: Run, spec?: Spec): string | undefined {
   if (spec?.basedOnArticleId) return spec.basedOnArticleId;
   if (run.basedOnArticleId) return run.basedOnArticleId;
@@ -281,9 +289,7 @@ function phaseForRun(run: Run): KnowledgeRequestPhase {
 
 function publishedRequestIds(article: KnowledgeArticle): Set<string> {
   return new Set(
-    article.versions
-      .map((version) => version.requestId)
-      .filter((id): id is string => Boolean(id))
+    article.versions.flatMap((version) => [version.requestId, version.specId]).filter((id): id is string => Boolean(id))
   );
 }
 
@@ -474,13 +480,17 @@ export function buildKnowledge(
         article.relatedSpecIds.push(spec.id);
       }
 
-      const alreadyPublished = publishedRequestIds(article).has(group.requestId);
+      const publishedIds = publishedRequestIds(article);
+      const alreadyPublished =
+        publishedIds.has(group.requestId) ||
+        Boolean(spec?.id && publishedIds.has(spec.id)) ||
+        publishedIds.has(latest.id);
       if (phase === "published" && !alreadyPublished) {
         applyPublishedChange(article, snapshot, spec, {
           requestId: group.requestId,
           specId: spec?.id,
           publishedAt: latest.createdAt,
-          note: `Published from request “${latest.title}”.`,
+          note: `Published from requirement “${latest.title}”.`,
         });
       } else if (phase !== "published") {
         const change: KnowledgeChange = {
@@ -495,7 +505,13 @@ export function buildKnowledge(
         article.proposedChanges.push(change);
       }
 
-      const publishedVersion = article.versions.find((item) => item.requestId === group.requestId)?.version;
+      const publishedVersion = article.versions.find(
+        (item) =>
+          item.requestId === group.requestId ||
+          item.specId === spec?.id ||
+          item.requestId === latest.id ||
+          item.requestId === latest.requestId
+      )?.version;
 
       requestSpecs.push({
         requestId: group.requestId,
@@ -594,7 +610,9 @@ export function findRequestSpec(
   catalog: KnowledgeCatalog,
   requestId: string
 ): KnowledgeRequestSpec | undefined {
-  return catalog.requestSpecs.find((item) => item.requestId === requestId);
+  return catalog.requestSpecs.find(
+    (item) => item.requestId === requestId || item.specId === requestId || item.runId === requestId
+  );
 }
 
 export function searchKnowledge(
@@ -735,7 +753,7 @@ export function requirementFromArticle(
           id: `${specId}-oq-1`,
           question: `What should people notice after “${article.title}” changes?`,
           assumption:
-            "Keep every current behavior on this living spec unless a new acceptance criterion replaces it.",
+            "Keep every current behavior on this spec unless a new acceptance criterion replaces it.",
           resolved: false,
         },
       ],

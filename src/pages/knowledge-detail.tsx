@@ -17,6 +17,7 @@ import { KnowledgeStatusBadge } from "@/components/molecules/knowledge-badge";
 import { useRuns } from "@/providers/runs-provider";
 import { useFactory } from "@/providers/factory-provider";
 import { knowledgeAreaLabel, livingSpecIsStale, snapshotToMarkdown } from "@/lib/knowledge";
+import { paths } from "@/lib/paths";
 import { livingSpecYamlName } from "@/lib/session-store";
 import { formatDate } from "@/lib/format";
 import { useTabParam } from "@/hooks/use-tab-param";
@@ -109,6 +110,12 @@ function KnowledgeDetail({ id }: { id: string }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
+              nativeButton={false}
+              render={<Link href={`${paths.newRequirement}?from=${article.id}`} />}
+            >
+              Write a requirement
+            </Button>
+            <Button
               variant="outline"
               disabled={!can("publish_knowledge")}
               onClick={() => {
@@ -161,7 +168,7 @@ function KnowledgeDetail({ id }: { id: string }) {
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Specs are read-only here. Write a requirement and link it to this spec to propose the next version.
+            This spec is the current product behavior. Write a requirement to propose the next version.
           </p>
         )}
 
@@ -208,7 +215,7 @@ function KnowledgeDetail({ id }: { id: string }) {
                       recordAudit(
                         "Promoted decision",
                         article.id,
-                        `${currentUser.name} recorded a living-spec decision`
+                        `${currentUser.name} recorded a spec decision`
                       );
                       toast.success("Decision recorded on the current spec");
                     }}
@@ -245,7 +252,7 @@ function KnowledgeDetail({ id }: { id: string }) {
                         <p className="mt-1 text-sm text-muted-foreground">{item.note}</p>
                         {item.requestId ? (
                           <p className="mt-1 text-xs text-muted-foreground">
-                            From request {item.requestId}
+                            From requirement {item.specId ?? item.requestId}
                           </p>
                         ) : (
                           <p className="mt-1 text-xs text-muted-foreground">Existing product spec</p>
@@ -284,7 +291,7 @@ function KnowledgeDetail({ id }: { id: string }) {
                           />
                         }
                       >
-                        Open originating request
+                        Open originating requirement
                       </Button>
                     ) : null}
                   </div>
@@ -296,7 +303,7 @@ function KnowledgeDetail({ id }: { id: string }) {
           <SegmentPanel value="requests" className="space-y-6">
             {relatedRequests.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No requests have proposed a change to this current spec yet.
+                No requirements have proposed a change to this spec yet.
               </p>
             ) : (
               <>
@@ -305,28 +312,16 @@ function KnowledgeDetail({ id }: { id: string }) {
                     No unpublished changes. Current behavior stays as this spec describes it.
                   </p>
                 ) : (
-                  <ul className="space-y-2">
+                  <ul className="space-y-1.5">
                     {unpublishedRequests.map((item) => (
-                      <li key={item.requestId} className="surface-card px-4 py-4">
-                        <p className="text-xs text-muted-foreground">Changes this spec</p>
-                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                          <h2 className="text-sm font-semibold">{item.title}</h2>
+                      <li key={item.specId ?? item.requestId}>
+                        <Link
+                          href={item.specId ? `/requirements/${item.specId}` : "/requirements"}
+                          className="flex flex-wrap items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-muted/60"
+                        >
+                          <span className="font-medium">{item.title}</span>
                           <KnowledgeStatusBadge status={item.phase} />
-                        </div>
-                        <p className="mt-1 text-sm text-muted-foreground">{item.snapshot.summary}</p>
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            nativeButton={false}
-                            render={<Link href={item.specId ? `/requirements/${item.specId}` : "/requirements"} />}
-                          >
-                            Open request
-                          </Button>
-                        </div>
-                        <div className="mt-4 border-t border-border/70 pt-4">
-                          <KnowledgeSnapshotView snapshot={item.snapshot} />
-                        </div>
+                        </Link>
                       </li>
                     ))}
                   </ul>
@@ -334,37 +329,28 @@ function KnowledgeDetail({ id }: { id: string }) {
                 {publishedRequests.length > 0 ? (
                   <section className="space-y-2">
                     <h2 className="text-sm font-semibold">Already published</h2>
-                    <ul className="space-y-2">
+                    <ul className="space-y-1.5">
                       {publishedRequests.map((item) => (
-                        <li key={item.requestId} className="surface-card px-4 py-4">
-                          <p className="text-xs text-muted-foreground">Published onto this spec</p>
-                          <div className="mt-1 flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-semibold">{item.title}</h3>
+                        <li key={item.specId ?? item.requestId} className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={item.specId ? `/requirements/${item.specId}` : "/requirements"}
+                            className="flex flex-wrap items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-muted/60"
+                          >
+                            <span className="font-medium">{item.title}</span>
                             <KnowledgeStatusBadge status={item.phase} />
-                          </div>
-                          <p className="mt-1 text-sm text-muted-foreground">{item.snapshot.summary}</p>
-                          <div className="mt-3 flex flex-wrap gap-2">
+                          </Link>
+                          {item.publishedVersion ? (
                             <Button
                               size="sm"
-                              variant="outline"
-                              nativeButton={false}
-                              render={<Link href={item.specId ? `/requirements/${item.specId}` : "/requirements"} />}
+                              variant="ghost"
+                              onClick={() => {
+                                setSelectedVersion(item.publishedVersion!);
+                                setTab("history");
+                              }}
                             >
-                              Open request
+                              View version {item.publishedVersion}
                             </Button>
-                            {item.publishedVersion ? (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => {
-                                  setSelectedVersion(item.publishedVersion!);
-                                  setTab("history");
-                                }}
-                              >
-                                View version {item.publishedVersion}
-                              </Button>
-                            ) : null}
-                          </div>
+                          ) : null}
                         </li>
                       ))}
                     </ul>

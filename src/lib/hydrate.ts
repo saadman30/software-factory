@@ -174,6 +174,7 @@ export function hydrateRuns(seed: Run[], specs: Spec[]): Run[] {
       livingMatchConfirmed: run.livingMatchConfirmed ?? Boolean(basedOnArticleId),
       governingSpecVersion: started ? spec?.version ?? "1" : run.governingSpecVersion,
       commitSha: run.commitSha ?? spec?.commitSha,
+      requestId: specId ?? run.requestId ?? run.id,
     };
   });
 }

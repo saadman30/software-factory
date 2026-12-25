@@ -1,7 +1,7 @@
 import type { Run } from "./types";
 
 export function requestIdFor(run: Run): string {
-  return run.requestId ?? run.id;
+  return run.specId ?? run.requestId ?? run.id;
 }
 
 export function runsForRequest(runs: Run[], requestId: string): Run[] {

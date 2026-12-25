@@ -289,7 +289,7 @@ export const FEEDBACK_INSIGHTS: FeedbackInsight[] = [
     runId: "run-003",
     note: "Public-form auth was left as TODO(human).",
     suggestedTarget: "knowledge",
-    suggestion: "Record the public lookup decision on the entry lookup living spec.",
+    suggestion: "Record the public lookup decision on the entry lookup spec.",
     status: "open",
   },
   {

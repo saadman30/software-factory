@@ -57,7 +57,7 @@ describe("knowledge catalog", () => {
   it("attaches proposed request specs to the living article they would change", () => {
     const email = findKnowledgeArticle(catalog, "kb-confirmation-email");
     expect(email?.currentVersion).toBe("1.0");
-    expect(email?.proposedChanges.some((change) => change.requestId === "run-001")).toBe(true);
+    expect(email?.proposedChanges.some((change) => change.specId === "spec-001" || change.requestId === "run-001")).toBe(true);
     expect(email?.snapshot.howItWorks).not.toMatch(/Time zone: Europe\/Berlin/);
   });
 
@@ -92,7 +92,7 @@ describe("knowledge catalog", () => {
 
     const hits = searchKnowledge(catalog, "license");
     expect(hits.articles.some((article) => article.id === "kb-license")).toBe(true);
-    expect(hits.requestSpecs.some((item) => item.requestId === "run-002")).toBe(true);
+    expect(hits.requestSpecs.some((item) => item.specId === "spec-002" || item.runId === "run-002")).toBe(true);
 
     const glossaryHits = searchKnowledge(catalog, "nonce");
     expect(glossaryHits.glossary.some((term) => term.term === "Nonce")).toBe(true);
@@ -120,9 +120,9 @@ describe("knowledge helpers", () => {
     const next = buildKnowledge(runs, getSpecs());
     const email = findKnowledgeArticle(next, "kb-confirmation-email");
     expect(email?.currentVersion).toBe("1.1");
-    expect(email?.versions.at(-1)?.requestId).toBe("run-001");
+    expect(email?.versions.at(-1)?.specId ?? email?.versions.at(-1)?.requestId).toBe("spec-001");
     expect(findRequestSpec(next, "run-001")?.phase).toBe("published");
-    expect(email?.proposedChanges.some((change) => change.requestId === "run-001")).toBe(false);
+    expect(email?.proposedChanges.some((change) => change.specId === "spec-001" || change.requestId === "run-001")).toBe(false);
     expect(email?.snapshot.howItWorks).toMatch(/site time zone/i);
     expect(email?.snapshot.howItWorks).not.toMatch(/After “/);
     expect(email?.snapshot.acceptanceCriteria.length).toBeLessThan(6);
@@ -180,7 +180,7 @@ describe("changing a living spec", () => {
     expect(findRequestSpec(next, "run-change-1")?.articleId).toBe("kb-multistep");
     expect(
       findKnowledgeArticle(next, "kb-multistep")?.proposedChanges.some(
-        (change) => change.requestId === "run-change-1"
+        (change) => change.specId === "spec-change-1" || change.requestId === "run-change-1"
       )
     ).toBe(true);
   });

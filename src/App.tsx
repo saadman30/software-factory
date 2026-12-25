@@ -24,7 +24,6 @@ import {
   ChangeSpecRedirect,
   ChangeSpecsRedirect,
   LegacyRequestRedirect,
-  SpecDetailRedirect,
   SpecNewRedirect,
 } from "@/pages/spec-redirects";
 

@@ -12,6 +12,7 @@ import { getPlugin, getRuns, getSpecs } from "@/lib/data";
 import { latestRun, requestIdFor, runsForRequest } from "@/lib/requests";
 import {
   applyWorkflowStatus,
+  canRequestFactoryRun,
   isFactoryRun,
   latestFactoryRun,
   remapClarifyingRun,
@@ -138,98 +139,6 @@ function emptyStages(): Run["stages"] {
       input: "",
       output: "",
       logs: [],
-    },
-    {
-      key: "plan",
-      status: "pending",
-      startedAt: null,
-      durationSec: null,
-      input: "",
-      output: "",
-      logs: [],
-    },
-    {
-      key: "generate",
-      status: "pending",
-      startedAt: null,
-      durationSec: null,
-      input: "",
-      output: "",
-      logs: [],
-    },
-    {
-      key: "verify",
-      status: "pending",
-      startedAt: null,
-      durationSec: null,
-      input: "",
-      output: "",
-      logs: [],
-    },
-    {
-      key: "present",
-      status: "pending",
-      startedAt: null,
-      durationSec: null,
-      input: "",
-      output: "",
-      logs: [],
-    },
-  ];
-}
-
-function buildClarifyThread(spec: string): Run["stages"] {
-  const now = new Date();
-  const ts = (offsetSec: number) =>
-    new Date(now.getTime() + offsetSec * 1000).toISOString();
-
-  return [
-    {
-      key: "intake",
-      status: "done",
-      startedAt: ts(0),
-      durationSec: 3,
-      input: JSON.stringify({ spec }, null, 2),
-      output: "Normalized intake; routed to clarifier.",
-      logs: ["[intake] accepted", "[intake] routed → clarify"],
-    },
-    {
-      key: "clarify",
-      status: "running",
-      startedAt: ts(4),
-      durationSec: null,
-      input: spec,
-      output: "Awaiting requester answers",
-      logs: ["[clarify] started", "[clarify] waiting for requester"],
-      clarifyThread: [
-        {
-          author: "ai",
-          text: "Thanks — I captured the request. Which screen or area should change, and what does success look like for the user?",
-          timestamp: ts(6),
-        },
-        {
-          author: "requester",
-          text: spec,
-          timestamp: ts(20),
-        },
-        {
-          author: "ai",
-          text: "Got it. One more: any edge cases (empty state, permissions, email vs admin UI) we should lock into acceptance criteria?",
-          timestamp: ts(28),
-        },
-      ],
-      acceptanceCriteria: [
-        {
-          id: "pending-1",
-          text: "Confirm expected vs actual behavior (pending)",
-          confirmed: false,
-        },
-        {
-          id: "pending-2",
-          text: "Confirm screen/area and urgency (pending)",
-          confirmed: false,
-        },
-      ],
     },
     {
       key: "plan",
@@ -475,7 +384,7 @@ export function RunsProvider({ children }: { children: ReactNode }) {
 
       const run: Run = {
         id,
-        requestId: id,
+        requestId: specId,
         title: input.title,
         plugin: getPlugin().name,
         requester: {
@@ -605,11 +514,6 @@ export function RunsProvider({ children }: { children: ReactNode }) {
     );
   }, [knowledgeOverlay, runs, specs]);
 
-  const sendToFactory = useCallback((runId: string) => {
-    const run = runs.find((item) => item.id === runId);
-    if (run?.specId) requestFactoryRun(run.specId);
-  }, [runs]);
-
   const submitRequirement = useCallback((specId: string, submittedBy: string) => {
     const spec = specs.find((item) => item.id === specId);
     if (!spec || spec.status !== "draft") return;
@@ -730,7 +634,7 @@ export function RunsProvider({ children }: { children: ReactNode }) {
 
   const startRevision = useCallback((specId: string) => {
     const spec = specs.find((item) => item.id === specId);
-    if (!spec || (spec.status !== "approved" && spec.status !== "in_factory")) return;
+    if (!spec || (spec.status !== "approved" && spec.status !== "in_factory" && spec.status !== "merged")) return;
     const now = new Date().toISOString();
     const nextVersion = String(Number(spec.version ?? spec.approvedVersion ?? "1") + 1);
     setSpecs((prev) =>
@@ -752,7 +656,7 @@ export function RunsProvider({ children }: { children: ReactNode }) {
 
   const requestFactoryRun = useCallback((specId: string) => {
     const spec = specs.find((item) => item.id === specId);
-    if (!spec || spec.status !== "approved") return undefined;
+    if (!spec || !canRequestFactoryRun(spec, runs)) return undefined;
     const active = latestFactoryRun(spec, runs);
     if (active && !runHasEnded(active)) return active;
     const now = new Date().toISOString();
@@ -803,6 +707,11 @@ export function RunsProvider({ children }: { children: ReactNode }) {
     );
     return run;
   }, [knowledgeOverlay, runs, specs]);
+
+  const sendToFactory = useCallback((runId: string) => {
+    const run = runs.find((item) => item.id === runId);
+    if (run?.specId) requestFactoryRun(run.specId);
+  }, [requestFactoryRun, runs]);
 
   const rerunRequest = useCallback(
     (
@@ -971,7 +880,7 @@ export function RunsProvider({ children }: { children: ReactNode }) {
         spec.runIds.includes(id) || spec.id === runs.find((run) => run.id === id)?.specId
           ? spec.status === "draft" || spec.status === "awaiting_approval" || spec.status === "closed"
             ? spec
-            : { ...spec, status: "approved", updatedAt: now }
+            : { ...spec, status: "merged", updatedAt: now }
           : spec
       )
     );

@@ -264,7 +264,7 @@ function CriterionItem({
               </p>
               {expanded ? (
                 <p className="text-xs text-muted-foreground">
-                  {readOnly ? "This governing spec is frozen." : "Editing this item"}
+                  {readOnly ? "This requirement is frozen." : "Editing this item"}
                 </p>
               ) : (
                 <>

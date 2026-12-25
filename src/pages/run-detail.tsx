@@ -274,7 +274,7 @@ function RunDetail({ id }: { id: string }) {
                 <TraceView trace={trace} compact />
               ) : (
                 <p className="rounded-xl border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
-                  A trace appears once this request has a factory run.
+                  A trace appears once this factory run starts.
                 </p>
               )}
             </SegmentPanel>

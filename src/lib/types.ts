@@ -198,7 +198,8 @@ export type SpecStatus =
   | "awaiting_approval"
   | "closed"
   | "approved"
-  | "in_factory";
+  | "in_factory"
+  | "merged";
 
 export type SpecCriterionCategory =
   | "happy_path"

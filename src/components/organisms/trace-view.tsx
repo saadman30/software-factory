@@ -119,7 +119,7 @@ export function TraceView({
               nativeButton={false}
               render={<Link href={`/queue/${trace.runId}?tab=trace`} />}
             >
-              Open request
+              Open factory run
             </Button>
           )}
         </div>

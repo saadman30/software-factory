@@ -29,6 +29,7 @@ const statuses: Array<SpecStatus | "all"> = [
   "closed",
   "approved",
   "in_factory",
+  "merged",
 ];
 
 export function SpecsTable() {
@@ -150,8 +151,8 @@ export function SpecsTable() {
                         <span className="inline-flex items-center gap-1">
                           <Link2 className="size-3" aria-hidden="true" />
                           {spec.runIds.length === 0
-                            ? "No linked requests"
-                            : `${spec.runIds.length} linked request${spec.runIds.length === 1 ? "" : "s"}`}
+                            ? "No linked factory runs"
+                            : `${spec.runIds.length} linked factory run${spec.runIds.length === 1 ? "" : "s"}`}
                         </span>
                       </div>
                       </div>

@@ -12,6 +12,10 @@ import { useFactory } from "@/providers/factory-provider";
 import { useRuns } from "@/providers/runs-provider";
 import { buildRunOps } from "@/lib/ops";
 import { riskForRun } from "@/lib/ops";
+import { criterionDeltasFor, criterionRollup, resultForCriterion } from "@/lib/spec";
+import { previewPublish } from "@/lib/knowledge";
+import { paths } from "@/lib/paths";
+import { Link } from "@/components/atoms/link";
 import type { Run } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -63,7 +67,7 @@ export function RequestReview({
     if (riskForRun(run) === "high" && !can("merge_high_risk")) {
       return "High-risk merges need the engineering lead.";
     }
-    if (!can("publish_knowledge")) return "Publishing the living spec needs publish permission.";
+    if (!can("publish_knowledge")) return "Publishing the next spec version needs publish permission.";
     return mergeBlockReason(run.id);
   }, [can, decisions, factoryStopped, mergeBlockReason, run]);
 
@@ -110,24 +114,66 @@ export function RequestReview({
 
       {linkedSpec ? (
         <section className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm">
-          <p className="font-medium">Governing spec</p>
+          <p className="font-medium">Approved requirement</p>
           <p className="text-muted-foreground">
-            Spec {linkedSpec.id} version {linkedSpec.version ?? "1"}
+            Requirement {linkedSpec.id} revision {linkedSpec.approvedVersion ?? linkedSpec.version ?? "1"}
             {linkedSpec.basedOnArticleId
-              ? ` · living spec ${linkedSpec.basedOnArticleId} @ ${linkedSpec.basedOnArticleVersion ?? living?.currentVersion}`
+              ? ` · spec ${living?.title ?? linkedSpec.basedOnArticleId} @ ${linkedSpec.basedOnArticleVersion ?? living?.currentVersion}`
               : ""}
             {run.commitSha || linkedSpec.commitSha
               ? ` · tested commit ${run.commitSha ?? linkedSpec.commitSha}`
               : ""}
           </p>
-          {linkedSpec.resultingHowItWorks ? (
+          <p>
+            <Link href={paths.requirement(linkedSpec.id)} className="font-medium text-primary hover:underline">
+              Open requirement
+            </Link>
+          </p>
+          {living ? (
+            <div className="grid gap-3 lg:grid-cols-2">
+              <div>
+                <p className="font-medium">Current spec</p>
+                <p className="mt-1 text-muted-foreground">{previewPublish(living, linkedSpec).current.howItWorks}</p>
+              </div>
+              <div>
+                <p className="font-medium">Proposed next spec</p>
+                <p className="mt-1 text-muted-foreground">{previewPublish(living, linkedSpec).next.howItWorks}</p>
+              </div>
+            </div>
+          ) : linkedSpec.resultingHowItWorks ? (
             <p>Publish preview: {linkedSpec.resultingHowItWorks}</p>
           ) : null}
+          {criterionDeltasFor(linkedSpec, living).length > 0 ? (
+            <ul className="space-y-1 text-muted-foreground">
+              {criterionDeltasFor(linkedSpec, living).map((delta) => {
+                const criterion =
+                  linkedSpec.acceptanceCriteria.find((item) => item.id === delta.criterionId) ??
+                  living?.snapshot.acceptanceCriteria.find((item) => item.id === delta.criterionId);
+                return (
+                  <li key={`${delta.op}-${delta.criterionId}`}>
+                    {delta.op} · {criterion?.then ?? delta.criterionId}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          <p className="text-muted-foreground">
+            Criterion results: {criterionRollup(linkedSpec).passed} passed, {criterionRollup(linkedSpec).failed} failed,{" "}
+            {criterionRollup(linkedSpec).notRun + criterionRollup(linkedSpec).missing} unverified.
+          </p>
+          <ul className="space-y-1">
+            {linkedSpec.acceptanceCriteria.map((criterion) => (
+              <li key={criterion.id} className="flex flex-wrap justify-between gap-2">
+                <span>{criterion.then}</span>
+                <span className="text-xs capitalize text-muted-foreground">{resultForCriterion(linkedSpec, criterion)}</span>
+              </li>
+            ))}
+          </ul>
           {living &&
           linkedSpec.basedOnArticleVersion &&
           linkedSpec.basedOnArticleVersion !== living.currentVersion ? (
             <p className="text-amber-700 dark:text-amber-400">
-              Living spec moved from {linkedSpec.basedOnArticleVersion} to {living.currentVersion}. Rebase before publish.
+              Spec moved from {linkedSpec.basedOnArticleVersion} to {living.currentVersion}. Rebase before publish.
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
@@ -264,7 +310,7 @@ export function RequestReview({
         title={confirm === "merge" ? "Approve and merge this change?" : "Request changes?"}
         description={
           confirm === "merge"
-            ? "This marks the request as merged in this preview and publishes its spec as a new Knowledge version."
+            ? "This marks the factory run as merged in this preview and publishes the next spec version."
             : "This tells the factory the change is not ready."
         }
         confirmLabel={confirm === "merge" ? "Approve and merge" : "Request changes"}

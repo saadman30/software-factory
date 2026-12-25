@@ -49,7 +49,7 @@ function ReleasesBody() {
                 <p className="text-sm text-muted-foreground">Ready for staging.</p>
               </div>
               <Button variant="outline" size="sm" nativeButton={false} render={<Link href={requestHref(run.id)} />}>
-                Open request
+                Open factory run
               </Button>
             </div>
           ))}
@@ -67,14 +67,14 @@ function ReleasesBody() {
                   <p className="text-sm text-muted-foreground">Version {release.version}</p>
                   {release.livingSpecBaseline?.length ? (
                     <p className="text-xs text-muted-foreground">
-                      Living specs:{" "}
+                      Specs:{" "}
                       {release.livingSpecBaseline
                         .map((item) => `${item.articleId} ${item.version}`)
                         .join(", ")}
                     </p>
                   ) : null}
                   <Link href={requestHref(release.runId)} className="text-sm text-primary hover:underline">
-                    Open request
+                    Open factory run
                   </Link>
                 </div>
                 <Badge variant="outline" className="capitalize">

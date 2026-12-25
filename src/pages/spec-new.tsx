@@ -311,12 +311,13 @@ export function SpecNewPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const from = searchParams.get("from") ?? "";
+  const intentParam = searchParams.get("intent") ?? "";
   const { addRequirement, getKnowledgeArticle } = useRuns();
   const { currentUser } = useFactory();
   const [articleId, setArticleId] = useState(from);
   const article = articleId ? getKnowledgeArticle(articleId) : undefined;
   const steps = interviewSteps(article);
-  const [request, setRequest] = useState("");
+  const [request, setRequest] = useState(intentParam);
   const [started, setStarted] = useState(false);
   const [draftAnswer, setDraftAnswer] = useState("");
   const [stepIndex, setStepIndex] = useState(0);
@@ -444,7 +445,7 @@ export function SpecNewPage() {
       {
         id: "m-done",
         role: "interviewer",
-          text: "You can still edit the request text; readiness updates as you review the draft.",
+          text: "You can still edit the requirement text; readiness updates as you review the draft.",
       },
     ]);
   }
@@ -456,12 +457,12 @@ export function SpecNewPage() {
       header={
         <PageHeader
           eyebrow="Work"
-          title="Write requirements"
+          title="Write a requirement"
           icon={<ClipboardPen className="size-5" aria-hidden="true" />}
           description={
             article
               ? `Write a requirement against “${article.title}”. After it is clarified, submit it for approval.`
-              : "Link a FormFlow spec, then answer a few questions. The draft becomes a requirement you can clarify and submit for approval."
+              : "Link a FormFlow spec, then answer a few questions. The draft is a requirement you can clarify and submit for approval."
           }
           actions={
             <Button
@@ -692,7 +693,7 @@ export function SpecNewPage() {
                       Goal
                     </div>
                     <p className="text-sm leading-relaxed text-muted-foreground">
-                      {draft.intent || "Waiting for the request or interview…"}
+                      {draft.intent || "Waiting for the requirement or interview…"}
                     </p>
                   </div>
                   <div className="grid border-t border-border/70 sm:grid-cols-2">

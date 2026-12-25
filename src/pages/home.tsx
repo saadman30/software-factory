@@ -88,9 +88,9 @@ function HomeInbox() {
       next.push({
         id: run.id,
         title: run.title,
-        href: paths.queue,
+        href: paths.queueRun(run.id),
         status: run.status,
-        next: `${runStatusCopy[run.status].next} Open Queue, then open the run.`,
+        next: runStatusCopy[run.status].next,
         person: run.requester.name,
         createdAt: run.createdAt,
         tone: runStatusCopy[run.status].tone,
@@ -109,7 +109,7 @@ function HomeInbox() {
           actions={
             <Button variant="outline" nativeButton={false} render={<Link href={paths.newRequirement} />}>
               <PenLine className="size-4" aria-hidden="true" />
-              Write requirements
+              Write a requirement
             </Button>
           }
         />
@@ -133,7 +133,7 @@ function HomeInbox() {
                 Inbox
               </h2>
               <p className="text-sm text-muted-foreground">
-                Factory-run items open Queue first. Then open the run from Queue.
+                Factory-run items open the run. Requirements stay on Requirements.
               </p>
             </div>
             <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={paths.queue} />}>
@@ -150,7 +150,7 @@ function HomeInbox() {
               action={
                 <Button nativeButton={false} render={<Link href={paths.newRequirement} />}>
                   <PenLine className="size-4" aria-hidden="true" />
-                  Write requirements
+                  Write a requirement
                 </Button>
               }
             />

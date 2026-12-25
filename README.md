@@ -1,10 +1,19 @@
 # Plugin Factory
 
-**UI prototype** for an internal control panel that turns approved requirements into verified pull requests for **FormFlow**, a single WordPress plugin. Work starts as a requirement, then approval, then a factory run. The same requirement keeps that name and URL after approval.
+**UI prototype** for an internal control panel that turns approved requirements into verified pull requests for **FormFlow**, a single WordPress plugin.
 
-Product workflow, stages, requirements, knowledge, safety rules, and review behavior are described in [docs/how-it-works.md](docs/how-it-works.md). Trace IDs, span trees, and OTLP export are described in [docs/tracing.md](docs/tracing.md).
+The product uses four names:
 
-No backend, database, auth, API routes, or env configuration. All data is typed static mock data. The factory is scoped to FormFlow — intake and requests all belong to that plugin.
+- **Incoming** — untriaged tickets, email, and GitHub issues
+- **Requirement** — one proposed change against a FormFlow spec
+- **Spec** — how one FormFlow capability works today
+- **Factory run** — one execution of an approved requirement
+
+Work starts as a requirement, then approval, then a factory run. The same requirement keeps that name and URL after approval, while the factory is working, and after merge.
+
+Product workflow, stages, requirements, specs, safety rules, and review behavior are described in [docs/how-it-works.md](docs/how-it-works.md). Trace IDs, span trees, and OTLP export are described in [docs/tracing.md](docs/tracing.md).
+
+No backend, database, auth, API routes, or env configuration. All data is typed static mock data. The factory is scoped to FormFlow — intake and requirements all belong to that plugin.
 
 ## Stack
 
@@ -34,47 +43,48 @@ npm run preview
 
 | Route | Screen |
 | --- | --- |
-| `/` | Home — what needs attention. Factory-run items open Queue first |
-| `/requirements` | Requirements being written, submitted, closed, or approved for a factory run |
+| `/` | Home — what needs attention |
+| `/requirements` | Every requirement, from draft through merge |
 | `/requirements/new` | Write a requirement against a FormFlow spec |
-| `/requirements/:id` | Clarify a requirement, submit it, approve, send back, close, or request a factory run |
+| `/requirements/:id` | Clarify, submit, approve, review the spec delta, or request a factory run |
 | `/change-specs`, `/change-specs/:id` | Redirect to Requirements |
 | `/incoming` | Tickets, email, and GitHub issues waiting to become requirements |
 | `/queue` | Factory runs. Open a run here for plan, checks, review, and merge |
 | `/queue/:id` | One factory run |
 | `/specs` | How FormFlow works today |
-| `/specs/:id` | One FormFlow spec: current behavior, history, proposed changes |
+| `/specs/:id` | One spec: current behavior, history, linked requirements |
 | `/releases` | Staging, WordPress.org publish, rollback, and DORA health |
 | `/rules` | Safety rules editor |
 | `/prompts` | Factory instructions editor |
 | `/evals` | Golden-request replay, pack rollout, and reviewer-feedback loop |
-| `/metrics` | Performance dashboard |
+| `/performance` | Performance dashboard |
 | `/governance` | People, permissions, factory security, cost, audit, plugin catalog |
 | `/traces` | Factory traces (OpenTelemetry waterfall) |
 | `/traces/:id` | One trace: spans, logs, resource, OTLP JSON |
-| `/new` | Redirects to write requirements |
-| `/requests`, `/runs`, `/knowledge` | Redirects to the new requirements, queue, and specs routes |
+| `/new` | Redirects to write a requirement |
+| `/requests`, `/runs`, `/knowledge` | Redirects to Requirements, Queue, and Specs |
 
 ## Mock data
 
 | File | Role |
 | --- | --- |
 | `src/lib/types.ts` | Shared TypeScript interfaces |
-| `src/lib/mock-data.ts` | All static mock data (FormFlow plugin, 17 requests / 19 factory runs, 6 requirement documents, 18 rules, 12 incidents, prompts, metrics) |
+| `src/lib/mock-data.ts` | Static mock data (FormFlow plugin, factory runs, requirement documents, rules, incidents, prompts, metrics) |
+| `src/lib/request-spec-catalog.ts` | Additional structured requirements for factory runs |
 | `src/lib/trace.ts` | OpenTelemetry trace derivation, W3C IDs, OTLP JSON |
-| `src/lib/knowledge.ts` | Living specs derived from the baseline catalog and factory requests |
+| `src/lib/knowledge.ts` | Specs derived from the baseline catalog and requirements |
 | `src/lib/data.ts` | Read accessors (`getPlugin()`, `getRuns()`, `getRun(id)`, `getTrace(id)`, `getKnowledge()`, `getRules()`, …) — swap these for API calls later |
 
 Pages and components should import from `src/lib/data.ts`, not from `mock-data.ts` directly.
 
 ## Visual-only interactions
 
-These update React state and/or show toasts; nothing is persisted:
+These update React state and/or show toasts; nothing is persisted beyond the browser session:
 
-- Create run (intake) → adds to in-memory list and navigates to detail
-- Write a new spec from a living Knowledge spec → draft request linked to that spec
-- Approve & merge (marks the request merged in this session and publishes its spec to Knowledge) / Request changes
-- Re-run from a step or re-run this step (adds another factory run on the same request)
+- Write a requirement, submit it, approve it, then request a factory run
+- Convert an incoming item into the same write-requirement flow
+- Approve a plan, approve and merge, or request changes
+- Re-run from a step
 - Save rule / toggle rule status / edit rule body
 - Save prompt body / model / max repair attempts
 - Save reviewer feedback on a run
@@ -88,7 +98,7 @@ Components follow atomic design:
 | --- | --- | --- |
 | Atoms | `src/components/atoms` | Primitives: shadcn UI, brand marks, avatars, links, editors |
 | Molecules | `src/components/molecules` | Small composed controls such as status badges, empty states, and stat cards |
-| Organisms | `src/components/organisms` | Distinct sections such as the sidebar, request table, and trace waterfall |
+| Organisms | `src/components/organisms` | Distinct sections such as the sidebar, requirement detail, and trace waterfall |
 | Templates | `src/components/templates` | Page chrome: app shell, page header, and page template |
 | Pages | `src/pages` | Route screens that compose the layers above |
 

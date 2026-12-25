@@ -1,7 +1,7 @@
 import type { KnowledgeOverlay } from "./knowledge";
 import type { Run, Spec } from "./types";
 
-const KEY = "sf-factory-session-v3";
+const KEY = "sf-factory-session-v4";
 
 export type FactorySession = {
   runs: Run[];

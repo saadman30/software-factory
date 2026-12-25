@@ -126,7 +126,7 @@ function EvalsBody() {
                 <p className="mt-1 text-sm text-muted-foreground">
                   Pass@3 {formatPercent(item.passAt3)} · {item.notes}
                   {item.livingSpecId
-                    ? ` · living spec ${item.livingSpecId} @ ${item.livingSpecVersion}`
+                    ? ` · spec ${item.livingSpecId} @ ${item.livingSpecVersion}`
                     : ""}
                   {item.changeSpecId ? ` · requirement ${item.changeSpecId} v${item.changeSpecVersion}` : ""}
                 </p>

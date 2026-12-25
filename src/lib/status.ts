@@ -26,6 +26,7 @@ export const specStatusLabel: Record<SpecStatus, string> = {
   closed: specStatusCopy.closed.label,
   approved: specStatusCopy.approved.label,
   in_factory: specStatusCopy.in_factory.label,
+  merged: specStatusCopy.merged.label,
 };
 
 export function runStatusClass(status: RunStatus): string {
@@ -56,6 +57,7 @@ export function runStatusClass(status: RunStatus): string {
 export function specStatusClass(status: SpecStatus): string {
   switch (status) {
     case "approved":
+    case "merged":
       return "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 border-emerald-500/30";
     case "draft":
     case "awaiting_approval":

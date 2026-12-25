@@ -84,7 +84,7 @@ export function Sidebar({
           render={<Link href={paths.newRequirement} onClick={onNavigate} />}
         >
           <Plus className="size-4" aria-hidden="true" />
-          Write requirements
+          Write a requirement
         </Button>
         <Button
           variant="outline"

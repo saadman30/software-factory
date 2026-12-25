@@ -118,7 +118,7 @@ function KnowledgeCatalog() {
           <SummaryStat
             label="Unpublished changes"
             value={summary.unpublished}
-            hint="Proposed on requirements. Current behavior stays until merge."
+            hint="Linked requirements. Open Requirements to edit or approve them."
             onClick={() => setTab("requests")}
           />
           <SummaryStat
@@ -263,7 +263,7 @@ function KnowledgeCatalog() {
               <EmptyState
                 illustration={<EmptySearchArt />}
                 title="No matching proposed changes"
-                description="Requirements appear here until merge publishes them onto a spec."
+                description="Each linked requirement stays on Requirements until merge publishes the next spec version."
               />
             ) : (
               <>
@@ -371,37 +371,20 @@ function RequestSpecGroups({
                 Open current spec
               </Link>
             </div>
-            <ul className="space-y-2">
+            <ul className="space-y-1.5">
               {group.specs.map((item) => (
-                <li key={item.requestId} className="surface-card px-4 py-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-semibold">{item.title}</h3>
+                <li key={item.specId ?? item.requestId}>
+                  <Link
+                    href={item.specId ? `/requirements/${item.specId}` : "/requirements"}
+                    className="flex flex-wrap items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-muted/60"
+                  >
+                    <span className="font-medium">{item.title}</span>
                     <KnowledgeStatusBadge status={item.phase} />
-                  </div>
-                  <p className="mt-1 text-sm text-muted-foreground">{item.snapshot.summary}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {knowledgeAreaLabel[item.area]}
-                    {item.basedOnArticleVersion ? ` · written against version ${item.basedOnArticleVersion}` : ""}
-                    {item.publishedVersion ? ` · published as ${item.publishedVersion}` : ""}
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      nativeButton={false}
-                      render={<Link href={item.specId ? `/requirements/${item.specId}` : "/requirements"} />}
-                    >
-                      Open requirement
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      nativeButton={false}
-                      render={<Link href={`/specs/${item.articleId}`} />}
-                    >
-                      Open current spec
-                    </Button>
-                  </div>
+                    <span className="text-xs text-muted-foreground">
+                      {item.basedOnArticleVersion ? `written against spec ${item.basedOnArticleVersion}` : ""}
+                      {item.publishedVersion ? ` · published as ${item.publishedVersion}` : ""}
+                    </span>
+                  </Link>
                 </li>
               ))}
             </ul>

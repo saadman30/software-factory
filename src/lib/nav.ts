@@ -31,7 +31,7 @@ export const primaryNav: NavItem[] = [
   {
     href: "/requirements",
     label: "Requirements",
-    description: "Changes being written, approved, and requested for a factory run",
+    description: "Proposed changes against a spec, from draft through merge",
     icon: ScrollText,
   },
   {

@@ -797,14 +797,14 @@ export const KNOWLEDGE_ARTICLES: KnowledgeArticle[] = [
       version(
         "1.1",
         "2026-02-20T15:04:40Z",
-        "Published from the request to remember each user’s last entries view.",
+        "Published from the requirement to remember each user’s last entries view.",
         entriesV11,
         { source: "request", requestId: "run-011" }
       ),
       version(
         "1.2",
         "2026-03-08T11:26:00Z",
-        "Published from the request to show the form name in the entries tooltip.",
+        "Published from the requirement to show the form name in the entries tooltip.",
         entriesV12,
         { source: "request", requestId: "run-004" }
       ),
@@ -949,12 +949,16 @@ export const KNOWLEDGE_GLOSSARY: KnowledgeGlossaryTerm[] = [
     articleId: "kb-closed-forms",
   },
   {
-    term: "Living spec",
-    definition: "The current behavior of one FormFlow capability. It appears under Specs. Write a requirement against it, approve that requirement, then request a factory run. Merge publishes the next version.",
+    term: "Spec",
+    definition: "The current behavior of one FormFlow capability. Specs appear under Specs. Write a requirement against a spec, approve that requirement, then request a factory run. Merge publishes the next spec version.",
   },
   {
     term: "Requirement",
-    definition: "The work item for a product change. It is written and clarified first, then approved, then requested for a factory run. Approval does not change its identity or URL. Current behavior stays in place until the change is merged.",
+    definition: "The work item for one product change. It is written against a spec, clarified, approved, then requested for a factory run. Approval keeps the same requirement and URL. The spec stays current until merge.",
+  },
+  {
+    term: "Factory run",
+    definition: "One execution of an approved requirement. The run plans the change, writes the code, runs checks, and hands a pull request to a person. Open factory runs from Queue.",
   },
   {
     term: "Nonce",

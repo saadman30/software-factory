@@ -3,7 +3,6 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -108,10 +107,6 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
   const [factoryStopped, setFactoryStoppedState] = useState(false);
   const [intake, setIntake] = useState(getIntakeItems);
   const [dismissedIntake, setDismissedIntake] = useState<IntakeItem[]>([]);
-  const intakeRef = useRef(intake);
-  const dismissedIntakeRef = useRef(dismissedIntake);
-  intakeRef.current = intake;
-  dismissedIntakeRef.current = dismissedIntake;
   const [evals, setEvals] = useState(getEvalCases);
   const [insights, setInsights] = useState(getFeedbackInsights);
   const [releases, setReleases] = useState(getReleases);
@@ -221,14 +216,14 @@ export function FactoryProvider({ children }: { children: ReactNode }) {
         return item;
       },
       dismissIntake: (id) => {
-        const item = intakeRef.current.find((entry) => entry.id === id);
+        const item = intake.find((entry) => entry.id === id);
         if (!item) return;
         setIntake((prev) => prev.filter((entry) => entry.id !== id));
         setDismissedIntake((prev) => [item, ...prev]);
         recordAudit("Dismissed intake", item.id, item.title);
       },
       restoreIntake: (id) => {
-        const item = dismissedIntakeRef.current.find((entry) => entry.id === id);
+        const item = dismissedIntake.find((entry) => entry.id === id);
         if (!item) return;
         setDismissedIntake((prev) => prev.filter((entry) => entry.id !== id));
         setIntake((prev) => (prev.some((entry) => entry.id === id) ? prev : [item, ...prev]));

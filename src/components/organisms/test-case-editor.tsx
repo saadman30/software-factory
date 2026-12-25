@@ -270,7 +270,7 @@ function TestCaseItem({
           </div>
           {expanded ? (
             <p className="text-xs text-muted-foreground">
-              {readOnly ? "This governing spec is frozen." : "Editing this test"}
+              {readOnly ? "This requirement is frozen." : "Editing this test"}
             </p>
           ) : (
             <>

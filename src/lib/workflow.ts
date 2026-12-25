@@ -14,11 +14,18 @@ export function isUnapprovedStatus(status: SpecStatus): boolean {
 }
 
 export function isListedRequirement(spec: Spec): boolean {
-  return spec.status !== "in_factory";
+  return Boolean(spec.id);
 }
 
 export function isApprovedRequirement(spec: Spec): boolean {
   return spec.status === "approved";
+}
+
+export function canRequestFactoryRun(spec: Spec, runs: Run[]): boolean {
+  if (spec.status === "approved") return true;
+  if (spec.status !== "in_factory") return false;
+  const latest = latestFactoryRun(spec, runs);
+  return Boolean(latest && (latest.status === "failed" || latest.status === "cancelled"));
 }
 
 export function isFactoryRun(run: Run): boolean {
@@ -43,7 +50,8 @@ export function normalizeSpecStatus(status: string): SpecStatus {
     status === "awaiting_approval" ||
     status === "closed" ||
     status === "approved" ||
-    status === "in_factory"
+    status === "in_factory" ||
+    status === "merged"
   ) {
     return status;
   }
@@ -62,10 +70,28 @@ export function applyWorkflowStatus(spec: Spec, runs: Run[]): Spec {
     return { ...spec, status: "in_factory", frozenAt: spec.frozenAt ?? latest.createdAt };
   }
 
-  if (status === "in_factory" || status === "approved") {
+  if (latest?.status === "merged") {
     return {
       ...spec,
-      status: "approved",
+      status: "merged",
+      approvedVersion: spec.approvedVersion ?? spec.version ?? "1",
+      frozenAt: spec.frozenAt ?? latest.createdAt,
+    };
+  }
+
+  if (latest && (latest.status === "failed" || latest.status === "cancelled")) {
+    return {
+      ...spec,
+      status: "in_factory",
+      approvedVersion: spec.approvedVersion ?? spec.version ?? "1",
+      frozenAt: spec.frozenAt ?? latest.createdAt,
+    };
+  }
+
+  if (status === "in_factory" || status === "approved" || status === "merged") {
+    return {
+      ...spec,
+      status: status === "merged" ? "merged" : "approved",
       approvedVersion: spec.approvedVersion ?? spec.version ?? "1",
       frozenAt: spec.frozenAt ?? spec.updatedAt,
     };

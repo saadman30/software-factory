@@ -7,8 +7,10 @@ import type {
   SpecFields,
   SpecLintFinding,
   SpecOpenQuestion,
+  SpecCriterionDelta,
   SpecTestCase,
   SpecTestLevel,
+  SpecTestResult,
 } from "./types";
 
 export type SpecLintContext = {
@@ -212,7 +214,7 @@ export function findRequiredFields(spec: Spec): SpecLintFinding[] {
       code: "missing_context_files",
       severity: "blocking",
       message: "The requirements do not name the FormFlow files the factory should read.",
-      suggestion: "Add at least one context file from the living spec or the plugin.",
+      suggestion: "Add at least one context file from the spec or the plugin.",
     });
   }
   if (!spec.acceptanceCriteria.some((ac) => ac.priority === "must")) {
@@ -234,7 +236,7 @@ export function findLivingSpecLink(spec: Spec, context?: SpecLintContext): SpecL
       id: "lint-missing-living-spec",
       code: "missing_living_spec",
       severity: "blocking",
-      message: "This requirement is not linked to a spec.",
+      message: "This requirement is not linked to a FormFlow spec.",
       suggestion: "Pick the FormFlow spec this change updates before submitting for approval.",
     });
   }
@@ -257,8 +259,8 @@ export function findLivingSpecLink(spec: Spec, context?: SpecLintContext): SpecL
       id: "lint-stale-living-spec",
       code: "stale_living_spec",
       severity: "blocking",
-      message: `This change was written against version ${spec.basedOnArticleVersion}, and the living spec is now ${context.article.currentVersion}.`,
-      suggestion: "Rebase the requirement onto the current living-spec version.",
+      message: `This change was written against spec version ${spec.basedOnArticleVersion}, and the spec is now ${context.article.currentVersion}.`,
+      suggestion: "Rebase the requirement onto the current spec version.",
     });
   }
   return findings;
@@ -332,9 +334,9 @@ export function findMissingDesign(spec: Spec): SpecLintFinding[] {
     {
       id: "lint-missing-design",
       code: "missing_design",
-      severity: "blocking",
-      message: "Security or multi-file work needs a short design.",
-      suggestion: "List the files, interfaces, data, and risks, and trace them to criteria.",
+      severity: "warning",
+      message: "Security or multi-file work can use planning notes.",
+      suggestion: "The factory plan will name files, tests, and risks. Add planning notes here if a product constraint must hold.",
     },
   ];
 }
@@ -383,6 +385,70 @@ export function testsForCriterion(
   return criterion.testCaseIds
     .map((id) => spec.testCases.find((t) => t.id === id))
     .filter((t): t is SpecTestCase => Boolean(t));
+}
+
+export function resultForCriterion(
+  spec: Spec,
+  criterion: SpecAcceptanceCriterion
+): SpecTestResult {
+  const tests = testsForCriterion(spec, criterion);
+  if (tests.length === 0) return "not_run";
+  if (tests.some((test) => test.lastResult === "fail")) return "fail";
+  if (tests.every((test) => test.lastResult === "pass")) return "pass";
+  return "not_run";
+}
+
+export function criterionRollup(spec: Spec): {
+  passed: number;
+  failed: number;
+  notRun: number;
+  missing: number;
+  total: number;
+} {
+  let passed = 0;
+  let failed = 0;
+  let notRun = 0;
+  let missing = 0;
+  for (const criterion of spec.acceptanceCriteria) {
+    const tests = testsForCriterion(spec, criterion);
+    if (tests.length === 0) {
+      missing += 1;
+      continue;
+    }
+    const result = resultForCriterion(spec, criterion);
+    if (result === "pass") passed += 1;
+    else if (result === "fail") failed += 1;
+    else notRun += 1;
+  }
+  return { passed, failed, notRun, missing, total: spec.acceptanceCriteria.length };
+}
+
+export function criterionDeltasFor(
+  spec: Spec,
+  article?: KnowledgeArticle
+): SpecCriterionDelta[] {
+  if (spec.criterionDeltas?.length) return spec.criterionDeltas;
+  const current = article?.snapshot.acceptanceCriteria ?? [];
+  const currentById = new Map(current.map((item) => [item.id, item]));
+  const next: SpecCriterionDelta[] = [];
+  for (const id of spec.supersededCriterionIds ?? []) {
+    next.push({ op: "REMOVED", criterionId: id });
+  }
+  for (const criterion of spec.acceptanceCriteria) {
+    const previous = currentById.get(criterion.id);
+    if (!previous) {
+      next.push({ op: "ADDED", criterionId: criterion.id });
+      continue;
+    }
+    if (
+      previous.given !== criterion.given ||
+      previous.when !== criterion.when ||
+      previous.then !== criterion.then
+    ) {
+      next.push({ op: "MODIFIED", criterionId: criterion.id });
+    }
+  }
+  return next;
 }
 
 export function findingsForCriterion(
@@ -613,10 +679,10 @@ export function mustCriteriaUnmet(spec: Spec): SpecAcceptanceCriterion[] {
 }
 
 export function canMergeSpec(spec: Spec | undefined, article?: KnowledgeArticle): string | null {
-  if (!spec) return "This request has no structured requirements.";
+  if (!spec) return "This factory run has no approved requirement.";
   const findings = lintSpec(spec, { article });
-  if (!isSpecReady(findings)) return "The governing spec is not lint-clean.";
-  if (!spec.frozenAt) return "The governing spec was not frozen at send.";
+  if (!isSpecReady(findings)) return "The approved requirement is not ready.";
+  if (!spec.frozenAt) return "The approved requirement was not frozen when the factory run started.";
   const unmet = mustCriteriaUnmet(spec);
   if (unmet.length > 0) {
     return "Must-have criteria still have failed or unrun tests. Record a named waiver to merge anyway.";
@@ -626,12 +692,12 @@ export function canMergeSpec(spec: Spec | undefined, article?: KnowledgeArticle)
     article &&
     spec.basedOnArticleVersion !== article.currentVersion
   ) {
-    return `The living spec moved from ${spec.basedOnArticleVersion} to ${article.currentVersion}. Rebase before merge.`;
+    return `The spec moved from ${spec.basedOnArticleVersion} to ${article.currentVersion}. Rebase before merge.`;
   }
   return null;
 }
 
-export const SPEC_SCHEMA_ID = "https://plugin-factory.local/schema/change-spec.json";
+export const SPEC_SCHEMA_ID = "https://plugin-factory.local/schema/requirement.json";
 
 export function validateSpecSchema(spec: Spec): SpecLintFinding[] {
   const findings: SpecLintFinding[] = [];
@@ -641,7 +707,7 @@ export function validateSpecSchema(spec: Spec): SpecLintFinding[] {
       code: "schema_invalid",
       severity: "blocking",
       message: "The machine copy is missing an id.",
-      suggestion: "Keep a stable spec id.",
+      suggestion: "Keep a stable requirement id.",
     });
   }
   for (const ac of spec.acceptanceCriteria) {
